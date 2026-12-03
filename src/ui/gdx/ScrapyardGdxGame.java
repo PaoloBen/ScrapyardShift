@@ -80,7 +80,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final java.util.Map<BinType, Integer> prevBayWrong = new java.util.EnumMap<>(BinType.class);
 
     private boolean chargingThrow = false;
+    private float throwHoldTimer = 0f;
     private float throwCharge = 0f;
+    private static final float THROW_HOLD_DELAY = 0.22f; // seconds before hold becomes a throw
 
     // NSMB Bird's-Eye Scrolling World Map State (2,800px wide scenic map with camera pan!)
     private static final float MAP_WORLD_WIDTH = 2850f;
@@ -138,12 +140,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final Rectangle btnMenuOptions   = new Rectangle(62, 348, 256, 38);
     private final Rectangle btnMenuQuit      = new Rectangle(62, 392, 256, 38);
 
-    // Top-Right In-Game Pill Buttons (Currency separated to Top-Left!)
-    private final Rectangle btnHudShop      = new Rectangle(510, 10, 74, 30);
-    private final Rectangle btnHudSaves     = new Rectangle(590, 10, 70, 30);
-    private final Rectangle btnHudCustomize = new Rectangle(666, 10, 88, 30);
-    private final Rectangle btnHudOptions   = new Rectangle(760, 10, 68, 30);
-    private final Rectangle btnHudPause     = new Rectangle(834, 10, 56, 30);
+    // Top-Right In-Game Pill Buttons (Balanced padding + extra runway for center HUD bar)
+    private final Rectangle btnHudShop      = new Rectangle(532, 10, 54, 30);
+    private final Rectangle btnHudSaves     = new Rectangle(592, 10, 60, 30);
+    private final Rectangle btnHudCustomize = new Rectangle(658, 10, 90, 30);
+    private final Rectangle btnHudOptions   = new Rectangle(754, 10, 72, 30);
+    private final Rectangle btnHudPause     = new Rectangle(832, 10, 58, 30);
 
     // World Map HUD Buttons
     private final Rectangle btnMapDeploy = new Rectangle(520, 444, 230, 48);
@@ -357,7 +359,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         Player p = controller.getPlayer();
         if (p.getHeldItem() != null) {
             chargingThrow = true;
-            throwCharge = 0.04f;
+            throwHoldTimer = 0f;
+            throwCharge = 0f;
             return;
         }
         triggerActionOrMinigame();
@@ -366,14 +369,16 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void releaseThrowOrPlace() {
         chargingThrow = false;
         if (controller.getPlayer().getHeldItem() != null) {
-            if (throwCharge < 0.22f) {
+            if (throwHoldTimer < THROW_HOLD_DELAY) {
                 controller.interact();
                 playSfx(assets.sfxGrab, 1.0f);
             } else {
-                controller.throwHeldItem(throwCharge);
-                playSfx(assets.sfxThrow, 0.85f + throwCharge * 0.4f);
+                float power = Math.max(0.22f, throwCharge);
+                controller.throwHeldItem(power);
+                playSfx(assets.sfxThrow, 0.85f + power * 0.4f);
             }
         }
+        throwHoldTimer = 0f;
         throwCharge = 0f;
     }
 
@@ -430,9 +435,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             case WASHER -> {
                 washerValves.clear();
                 for (int i = 0; i < 4; i++) {
-                    float tx = 260 + (i % 2) * 220 + (float) (Math.random() * 60);
+                    float tx = 220 + (i % 2) * 240 + (float) (Math.random() * 55);
                     float ty = 195 + (i / 2) * 105 + (float) (Math.random() * 25);
-                    washerValves.add(new Rectangle(tx, ty, 64, 54));
+                    washerValves.add(new Rectangle(tx, ty, 104, 50));
                 }
             }
             case DISMANTLER -> {
@@ -1326,9 +1331,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (chargingThrow) {
             if (controller.getPlayer().getHeldItem() == null) {
                 chargingThrow = false;
+                throwHoldTimer = 0f;
                 throwCharge = 0f;
             } else {
-                throwCharge = Math.min(1.0f, throwCharge + 0.025f);
+                float dt = Gdx.graphics.getDeltaTime();
+                throwHoldTimer += dt;
+                if (throwHoldTimer >= THROW_HOLD_DELAY) {
+                    throwCharge = Math.min(1.0f, throwCharge + dt * 1.4f);
+                }
             }
         }
 
@@ -1757,31 +1767,44 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // Row 1: Pneumatic Speed Boots (with Boot Icon)
         String bootsCost = shop.getPurchasedBootsLevel() >= 10 ? "MAXED" : "$" + shop.getBootsCost();
         drawShopUpgradeRow(new Rectangle(85, 128, 730, 62),
-                "Pneumatic Speed Boots  (Lv." + shop.getBootsLevel() + " -> Next: Lv." + shop.getPurchasedBootsLevel() + "/10)",
+                formatUpgradeTitle("Pneumatic Speed Boots", shop.getBootsLevel(), shop.getPurchasedBootsLevel()),
                 "+12% Walk & Dash Speed per level", bootsCost, new Color(0.16f, 0.65f, 0.45f, 1f), 1);
 
         // Row 2: Turbo Station Overclock (with Machine Icon)
         String stCost = shop.getPurchasedStationLevel() >= 10 ? "MAXED" : "$" + shop.getStationCost();
         drawShopUpgradeRow(new Rectangle(85, 198, 730, 62),
-                "Turbo Station Overclock  (Lv." + shop.getStationLevel() + " -> Next: Lv." + shop.getPurchasedStationLevel() + "/10)",
+                formatUpgradeTitle("Turbo Station Overclock", shop.getStationLevel(), shop.getPurchasedStationLevel()),
                 "+8% Machine Processing Speed per level (Max +80% at Lv.10)", stCost, new Color(0.88f, 0.48f, 0.14f, 1f), 2);
 
         // Row 3: Expanded Bay Hoppers (with Bin Icon)
         String hopCost = shop.getPurchasedHopperLevel() >= 10 ? "MAXED" : "$" + shop.getHopperCost();
         drawShopUpgradeRow(new Rectangle(85, 268, 730, 62),
-                "Expanded Bin Hoppers  (Lv." + shop.getHopperLevel() + " -> Next: Lv." + shop.getPurchasedHopperLevel() + "/10)",
+                formatUpgradeTitle("Expanded Bin Hoppers", shop.getHopperLevel(), shop.getPurchasedHopperLevel()),
                 "+2 Max Capacity for all 4 sorting bins per level", hopCost, new Color(0.52f, 0.28f, 0.72f, 1f), 3);
 
         // Row 4 (Bottom): Assistant CleanerBot ($50,000 Unlock, uses live Robot Model as Icon!)
         String botCost = shop.getPurchasedBotLevel() >= 10 ? "MAXED" : "$" + shop.getBotCost();
         String botTitle = shop.getPurchasedBotLevel() == 0
                 ? "UNLOCK ASSISTANT CLEANERBOT  (Lv.0 -> Lv.1/10)"
-                : "Upgrade Assistant CleanerBot  (Lv." + bot.getLevel() + " -> Next: Lv." + shop.getPurchasedBotLevel() + "/10)";
+                : formatUpgradeTitle("Upgrade Assistant CleanerBot", bot.getLevel(), shop.getPurchasedBotLevel());
         drawShopUpgradeRow(new Rectangle(85, 338, 730, 66),
                 botTitle, "Lv.1-3: Sort Ready Trash | Lv.4+: Use Machines | Lv.7+: Wake Forklift",
                 botCost, new Color(0.15f, 0.52f, 0.78f, 1f), 4);
 
         drawArcadeButton(new Rectangle(310, 422, 280, 44), "BACK [SPACE / CLICK]", new Color(0.32f, 0.38f, 0.46f, 1f));
+    }
+
+    private String formatUpgradeTitle(String name, int activeLv, int purchasedLv) {
+        if (purchasedLv >= 10) {
+            return activeLv >= 10
+                    ? name + "  (Lv.10/10 MAX)"
+                    : name + "  (Lv." + activeLv + " -> Lv.10/10 MAX Queued)";
+        }
+        int nextBuyLv = purchasedLv + 1;
+        if (purchasedLv > activeLv) {
+            return name + "  (Lv." + activeLv + " [+" + (purchasedLv - activeLv) + "] -> Lv." + nextBuyLv + "/10)";
+        }
+        return name + "  (Lv." + activeLv + " -> Lv." + nextBuyLv + "/10)";
     }
 
     private void drawShopUpgradeRow(Rectangle row, String title, String subtitle, String priceTag, Color rowColor, int iconType) {
@@ -1847,9 +1870,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         Player p = controller.getPlayer();
+        boolean activeThrowCharge = chargingThrow && throwHoldTimer >= THROW_HOLD_DELAY;
         if (p.getHeldItem() != null) {
-            int maxDist = chargingThrow ? (int) (75 + throwCharge * 95) : 85;
-            Color dotCol = chargingThrow
+            int maxDist = activeThrowCharge ? (int) (75 + throwCharge * 95) : 85;
+            Color dotCol = activeThrowCharge
                     ? new Color(1f, 1f - throwCharge * 0.6f, 0.2f, 0.85f)
                     : new Color(1f, 1f, 1f, 0.55f);
             batch.setColor(dotCol);
@@ -1867,7 +1891,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawWasteItem(p.getHeldItem());
         }
 
-        if (chargingThrow && p.getHeldItem() != null) {
+        if (activeThrowCharge && p.getHeldItem() != null) {
             float barX = (float) p.getX() - 28;
             float barY = (float) p.getY() - 48;
             drawBox(barX, barY, 56, 8, Color.BLACK, Color.WHITE);
@@ -1901,8 +1925,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         Player p = controller.getPlayer();
         FacilityLevel lvl = controller.getCurrentLevel();
 
-        // 1. Dedicated Top-Left Total Balance Indicator + Order Tickets Below It
-        drawCurrencyBadge(12, 8, p.getCredits());
+        // 1. Compact Top-Left Currency Badge (aligned at y=10) + Order Tickets Below It
+        String balTxt = "$" + p.getCredits();
+        glyphLayout.setText(assets.fontSmall, balTxt);
+        float balW = Math.max(82f, glyphLayout.width + 36f);
+        drawArcadePanel(12, 10, balW, 30, new Color(0.12f, 0.18f, 0.24f, 0.96f), Color.GOLD);
+        drawBox(18, 16, 14, 18, Color.GOLD, Color.BLACK);
+        drawCenteredText(assets.fontSmall, balTxt, 22f + balW / 2f, 25, Color.GOLD);
 
         List<WasteItem> belt = controller.getBeltItems();
         int ticketX = 12;
@@ -1919,13 +1948,20 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             ticketX += 54;
         }
 
-        // 2. Top-Center Facility Name, Quota & 5:00 Timer Stage Pill
+        // 2. Top-Center Facility Name, Quota & 5:00 Timer Stage Pill (strictly fitted between Balance & SHOP)
         int speedSt = controller.getTimerSpeedStage();
-        String shiftLabel = lvl.getTitle() + "  |  Haul: " + controller.getTransportedTrash() + "/" + lvl.getTrashQuota()
-                + "  |  " + controller.getFormattedTimeRemaining() + " (Spd x" + speedSt + ")";
+        float minPillX = 12f + balW + 8f;
+        float maxPillW = (btnHudShop.x - 8f) - minPillX;
+        String shiftLabel = lvl.getTitle() + " | Haul: " + controller.getTransportedTrash() + "/" + lvl.getTrashQuota()
+                + " | " + controller.getFormattedTimeRemaining() + " (Spd x" + speedSt + ")";
         glyphLayout.setText(assets.fontSmall, shiftLabel);
-        float pillW = Math.max(290f, glyphLayout.width + 20f);
-        float pillX = Math.min(502f - pillW, Math.max(176f, 340f - pillW / 2f));
+        if (glyphLayout.width + 18f > maxPillW) {
+            shiftLabel = lvl.getTitle() + " | " + controller.getTransportedTrash() + "/" + lvl.getTrashQuota()
+                    + " | " + controller.getFormattedTimeRemaining() + " (x" + speedSt + ")";
+            glyphLayout.setText(assets.fontSmall, shiftLabel);
+        }
+        float pillW = Math.min(maxPillW, Math.max(260f, glyphLayout.width + 20f));
+        float pillX = minPillX + (maxPillW - pillW) / 2f;
         Color timerBorder = speedSt >= 4 ? Color.RED : (speedSt == 3 ? Color.ORANGE : getStageAccentColor());
         drawArcadePanel(pillX, 10, pillW, 30, new Color(0.1f, 0.14f, 0.20f, 0.94f), timerBorder);
         drawCenteredText(assets.fontSmall, shiftLabel, pillX + pillW / 2f, 25, Color.WHITE);
@@ -1945,13 +1981,17 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawArcadeButton(btnHudOptions,   "OPTIONS",   new Color(0.55f, 0.27f, 0.68f, 0.95f));
         drawArcadeButton(btnHudPause,     "PAUSE",     new Color(0.30f, 0.36f, 0.42f, 0.95f));
 
-        // 4. Bottom-Left Score & Streak
-        drawArcadePanel(14, 448, 74, 58, new Color(0.95f, 0.76f, 0.12f, 1f), new Color(0.45f, 0.30f, 0.02f, 1f));
-        drawCenteredText(assets.fontLarge, String.valueOf(p.getScore()), 51, 477, Color.BLACK);
+        // 4. Bottom-Left Score & Streak (auto-widens for 5+ digit scores)
+        String scoreTxt = String.valueOf(p.getScore());
+        glyphLayout.setText(assets.fontLarge, scoreTxt);
+        float scoreW = Math.max(74f, glyphLayout.width + 20f);
+        drawArcadePanel(14, 448, scoreW, 58, new Color(0.95f, 0.76f, 0.12f, 1f), new Color(0.45f, 0.30f, 0.02f, 1f));
+        drawCenteredText(assets.fontLarge, scoreTxt, 14f + scoreW / 2f, 477, Color.BLACK);
 
         if (p.getStreakMeter().getValue() > 0) {
-            drawArcadePanel(94, 468, 98, 28, new Color(0.18f, 0.82f, 0.44f, 0.95f), Color.WHITE);
-            drawCenteredText(assets.fontSmall, "STREAK x" + p.getStreakMeter().getValue(), 143, 482, Color.BLACK);
+            float streakX = 14f + scoreW + 8f;
+            drawArcadePanel(streakX, 468, 98, 28, new Color(0.18f, 0.82f, 0.44f, 0.95f), Color.WHITE);
+            drawCenteredText(assets.fontSmall, "STREAK x" + p.getStreakMeter().getValue(), streakX + 49f, 482, Color.BLACK);
         }
 
         // 5. Bottom-Right Compliance HP
@@ -1971,21 +2011,21 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         boolean repairing = activeMinigameStation.isBroken();
         StationType type = activeMinigameStation.getType();
         Color borderCol = repairing ? Color.RED : Color.YELLOW;
-        drawArcadePanel(200, 105, 500, 305, new Color(0.06f, 0.10f, 0.15f, 0.98f), borderCol);
+        drawArcadePanel(140, 105, 620, 305, new Color(0.06f, 0.10f, 0.15f, 0.98f), borderCol);
 
         switch (type) {
             case WASHER -> {
-                String hdr = repairing ? "HYDRO-WASHER REPAIR: SEAL LEAKING VALVES!" : "HYDRO-WASHER OVERDRIVE: SEAL PRESSURE VALVES!";
+                String hdr = repairing ? "HYDRO-WASHER REPAIR: SEAL LEAKING VALVES!" : "HYDRO-WASHER OVERDRIVE: SEAL VALVES!";
                 drawCenteredText(assets.fontMedium, hdr, 450, 142, Color.CYAN);
-                drawCenteredText(assets.fontSmall, "Click all remaining water pressure valves to seal the drum!", 450, 170, Color.WHITE);
+                drawCenteredText(assets.fontSmall, "Click all remaining pressure valves to seal the drum!", 450, 170, Color.WHITE);
                 for (Rectangle v : washerValves) {
                     drawArcadeButton(v, "SEAL VALVE", new Color(0.12f, 0.62f, 0.92f, 1f));
                 }
             }
             case DISMANTLER -> {
-                String hdr = repairing ? "DISMANTLER REPAIR: CALIBRATE LASER SAW!" : "DISMANTLER OVERDRIVE: PRECISION LASER CUT!";
+                String hdr = repairing ? "DISMANTLER REPAIR: CALIBRATE LASER SAW!" : "DISMANTLER OVERDRIVE: LASER CUT!";
                 drawCenteredText(assets.fontMedium, hdr, 450, 142, Color.ORANGE);
-                drawCenteredText(assets.fontSmall, "Click [CALIBRATE] when the moving laser aligns with the GREEN center zone! (" + sawHitsRemaining + " left)", 450, 172, Color.WHITE);
+                drawCenteredText(assets.fontSmall, "Click [CALIBRATE] when the laser hits the GREEN zone! (" + sawHitsRemaining + " left)", 450, 172, Color.WHITE);
 
                 drawArcadePanel(250, 225, 400, 36, Color.BLACK, Color.WHITE);
                 drawBox(394, 228, 112, 30, new Color(0.18f, 0.82f, 0.42f, 0.65f), Color.GREEN);
@@ -1995,9 +2035,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 drawArcadeButton(new Rectangle(320, 315, 260, 48), "CALIBRATE LASER!", new Color(0.90f, 0.45f, 0.12f, 1f));
             }
             case NEUTRALIZER -> {
-                String hdr = repairing ? "NEUTRALIZER REPAIR: VENT OVERHEATED COILS!" : "NEUTRALIZER OVERDRIVE: COOL PLASMA CORES!";
+                String hdr = repairing ? "NEUTRALIZER REPAIR: VENT OVERHEATED COILS!" : "NEUTRALIZER OVERDRIVE: COOL CORES!";
                 drawCenteredText(assets.fontMedium, hdr, 450, 142, Color.GREEN);
-                drawCenteredText(assets.fontSmall, "Click [COOL ROD] below each plasma core until all 3 rods drop into the green (<25%)!", 450, 172, Color.WHITE);
+                drawCenteredText(assets.fontSmall, "Click [COOL ROD] to drop all 3 plasma cores below 25%!", 450, 172, Color.WHITE);
 
                 for (int i = 0; i < 3; i++) {
                     float rx = 275 + i * 125;
