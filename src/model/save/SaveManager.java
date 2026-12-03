@@ -67,6 +67,11 @@ public class SaveManager {
         props.setProperty("skinIndex", String.valueOf(cos.getSkinIndex()));
         props.setProperty("visorIndex", String.valueOf(cos.getVisorIndex()));
 
+        props.setProperty("botPriority", bot.getPriority().name());
+        props.setProperty("botSortBins", String.valueOf(bot.isSortBinsEnabled()));
+        props.setProperty("botProcessMachines", String.valueOf(bot.isProcessMachinesEnabled()));
+        props.setProperty("botWakeForklift", String.valueOf(bot.isWakeForkliftEnabled()));
+
         try (FileOutputStream out = new FileOutputStream(getSlotFilename(activeSlot))) {
             props.store(out, "Scrapyard Shift Save Slot " + activeSlot);
         } catch (Exception ignored) {}
@@ -114,6 +119,15 @@ public class SaveManager {
             int savedBotLv = Integer.parseInt(props.getProperty("botLevel", "0"));
             bot.setLevel(savedBotLv);
             shop.syncBotSavedLevel(savedBotLv);
+
+            bot.setSortBinsEnabled(Boolean.parseBoolean(props.getProperty("botSortBins", "true")));
+            bot.setProcessMachinesEnabled(Boolean.parseBoolean(props.getProperty("botProcessMachines", "true")));
+            bot.setWakeForkliftEnabled(Boolean.parseBoolean(props.getProperty("botWakeForklift", "true")));
+            try {
+                bot.setPriority(CleanerBot.BotPriority.valueOf(props.getProperty("botPriority", "BALANCED")));
+            } catch (IllegalArgumentException ignored) {
+                bot.setPriority(CleanerBot.BotPriority.BALANCED);
+            }
 
             int boots = Integer.parseInt(props.getProperty("bootsLevel", "0"));
             int station = Integer.parseInt(props.getProperty("stationLevel", "0"));

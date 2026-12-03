@@ -41,8 +41,65 @@ public class CleanerBot implements Movable {
     private int escapeTicks = 0;
     private int actionCooldown = 0; // 30 ticks (0.5s at 60 FPS) between grabs and placements
 
+    public enum BotPriority {
+        BALANCED("BALANCED"),
+        BINS_FIRST("BINS"),
+        MACHINES_FIRST("MACHINES"),
+        FORKLIFT_FIRST("FORKLIFT");
+
+        private final String label;
+        BotPriority(String label) { this.label = label; }
+        public String getLabel() { return label; }
+    }
+
+    private BotPriority priority = BotPriority.BALANCED;
+    private boolean sortBinsEnabled = true;
+    private boolean processMachinesEnabled = true;
+    private boolean wakeForkliftEnabled = true;
+
     public boolean canUseMachines() { return level >= 4; }
     public boolean canUseForklift() { return level >= 7; }
+    public boolean isMachineTaskActive() { return canUseMachines() && processMachinesEnabled; }
+    public boolean isForkliftTaskActive() { return canUseForklift() && wakeForkliftEnabled; }
+    public boolean isSortBinsEnabled() { return sortBinsEnabled; }
+    public boolean isProcessMachinesEnabled() { return processMachinesEnabled; }
+    public boolean isWakeForkliftEnabled() { return wakeForkliftEnabled; }
+    public BotPriority getPriority() { return priority; }
+
+    public void toggleSortBins() { sortBinsEnabled = !sortBinsEnabled; }
+    public void toggleProcessMachines() {
+        if (canUseMachines()) processMachinesEnabled = !processMachinesEnabled;
+    }
+    public void toggleWakeForklift() {
+        if (canUseForklift()) wakeForkliftEnabled = !wakeForkliftEnabled;
+    }
+
+    public void setPriority(BotPriority p) {
+        if (p == null) {
+            this.priority = BotPriority.BALANCED;
+            return;
+        }
+        if ((p == BotPriority.MACHINES_FIRST && !canUseMachines())
+                || (p == BotPriority.FORKLIFT_FIRST && !canUseForklift())) {
+            this.priority = BotPriority.BALANCED;
+        } else {
+            this.priority = p;
+        }
+    }
+    public void setSortBinsEnabled(boolean enabled) { this.sortBinsEnabled = enabled; }
+    public void setProcessMachinesEnabled(boolean enabled) { this.processMachinesEnabled = enabled; }
+    public void setWakeForkliftEnabled(boolean enabled) { this.wakeForkliftEnabled = enabled; }
+
+    public void cyclePriority() {
+        BotPriority[] all = BotPriority.values();
+        for (int step = 1; step <= all.length; step++) {
+            BotPriority next = all[(priority.ordinal() + step) % all.length];
+            if (next == BotPriority.MACHINES_FIRST && !canUseMachines()) continue;
+            if (next == BotPriority.FORKLIFT_FIRST && !canUseForklift()) continue;
+            priority = next;
+            return;
+        }
+    }
 
     public CleanerBot(double startX, double startY) {
         this.x = startX;
@@ -81,8 +138,8 @@ public class CleanerBot implements Movable {
         if (heldItem != null) {
             StationType neededStation = heldItem.getRequiredStation();
 
-            // Lv.4+ required to load items into processing machines!
-            if (neededStation != null && canUseMachines()) {
+            // Lv.4+ & Machine module enabled required to load items into processing machines
+            if (neededStation != null && isMachineTaskActive()) {
                 WorkStation targetStation = findEmptyStation(stations, neededStation);
                 if (targetStation != null) {
                     double sx = targetStation.getX() + 42;
@@ -102,38 +159,52 @@ public class CleanerBot implements Movable {
 
             BinType targetBin = heldItem.getTargetBin();
             StorageBay bay = bays.get(targetBin);
-            if (bay != null && !bay.isBeingHauled()) {
-                if (bay.isFull()) {
-                    // Lv.7+ required to wake & dispatch the Forklift!
-                    if (canUseForklift() && Math.hypot((forkliftX + 46) - x, (forkliftY + 36) - y) > 115) {
-                        double[] fkStand = getBestApproachPoint(forkliftX + 46, forkliftY + 36, 78, sensor);
-                        navigateTowards(fkStand[0], fkStand[1], speed, sensor);
-                    }
-                    syncHeldPosition();
-                    return null;
-                }
+            if (!isBinAvailable(bays, targetBin)) {
+                // Target bin is full or being hauled: drop item on the floor and move on to other tasks
+                heldItem.setPosition(
+                        Math.max(24, Math.min(835, this.x - 23)),
+                        Math.max(56, Math.min(440, this.y - 23))
+                );
+                heldItem.clearSpawnDrop();
+                floorItems.add(heldItem);
+                heldItem = null;
+                actionCooldown = 15;
+                return null;
+            }
 
-                double bx = bay.getX() + 44;
-                double by = bay.getY() + 36;
-                double[] binStand = getBestApproachPoint(bx, by, 58, sensor);
-                boolean arrived = navigateTowards(binStand[0], binStand[1], speed, sensor);
-                if ((arrived || Math.hypot(bx - x, by - y) <= 94) && actionCooldown <= 0) {
-                    WasteItem delivered = heldItem;
-                    heldItem = null;
-                    actionCooldown = 30; // 0.5s cooldown after sorting into a bin
-                    return delivered;
-                }
+            double bx = bay.getX() + 44;
+            double by = bay.getY() + 36;
+            double[] binStand = getBestApproachPoint(bx, by, 58, sensor);
+            boolean arrived = navigateTowards(binStand[0], binStand[1], speed, sensor);
+            if ((arrived || Math.hypot(bx - x, by - y) <= 94) && actionCooldown <= 0) {
+                WasteItem delivered = heldItem;
+                heldItem = null;
+                actionCooldown = 30; // 0.5s cooldown after sorting into a bin
+                return delivered;
             }
             syncHeldPosition();
             return null;
         }
 
-        // STATE 2: Hands empty -> Priority 1 (Lv.4+ Only): Pick up the CLOSEST finished item from WorkStations
-        if (canUseMachines()) {
+        // STATE 2: Hands empty -> Forklift-First override (Lv.7+ & enabled)
+        if (priority == BotPriority.FORKLIFT_FIRST && isForkliftTaskActive()) {
+            for (StorageBay bay : bays.values()) {
+                if (bay.isFull() && !bay.isBeingHauled()) {
+                    double[] fkStand = getBestApproachPoint(forkliftX + 46, forkliftY + 36, 60, sensor);
+                    navigateTowards(fkStand[0], fkStand[1], speed, sensor);
+                    return null;
+                }
+            }
+        }
+
+        // Pick up the CLOSEST finished item waiting on a WorkStation (even if PROC is off)
+        if (sortBinsEnabled) {
             WorkStation closestFinishedWs = null;
             double bestWsDist = Double.MAX_VALUE;
             for (WorkStation ws : stations) {
                 if (ws.isFinished() && !ws.isBroken()) {
+                    WasteItem stored = ws.getStoredItem();
+                    if (stored == null || !isBinAvailable(bays, stored.getTargetBin())) continue;
                     double d = Math.hypot((ws.getX() + 42) - x, (ws.getY() + 36) - y);
                     if (d < bestWsDist) {
                         bestWsDist = d;
@@ -151,39 +222,53 @@ public class CleanerBot implements Movable {
                     if (this.heldItem != null) {
                         this.heldItem.clearSpawnDrop();
                         syncHeldPosition();
-                        actionCooldown = 30; // 0.5s cooldown after grabbing
+                        actionCooldown = 30;
                     }
                 }
                 return null;
             }
         }
 
-        // Priority 2: Find the single CLOSEST eligible trash item across both the Floor and the Conveyor Belt
-        // (At Lv.1-3, the bot only grabs ready-to-sort items; at Lv.4+, it also grabs raw items that need processing!)
+        // Find best eligible trash across Floor & Belt respecting active toggles and priority mode
         WasteItem closestTrash = null;
         boolean targetIsOnFloor = false;
+        double bestTrashScore = Double.MAX_VALUE;
         double bestTrashDist = Double.MAX_VALUE;
 
-        for (WasteItem item : floorItems) {
-            if (!item.isAirborne()) {
-                if (!canUseMachines() && item.getRequiredStation() != null) continue;
-                double d = Math.hypot((item.getX() + 23) - x, (item.getY() + 23) - y);
-                if (d < bestTrashDist) {
-                    bestTrashDist = d;
-                    closestTrash = item;
-                    targetIsOnFloor = true;
-                }
-            }
-        }
+        for (int pass = 0; pass < 2; pass++) {
+            List<WasteItem> pool = (pass == 0) ? floorItems : beltItems;
+            for (WasteItem item : pool) {
+                if (pass == 0 && item.isAirborne()) continue;
+                if (pass == 1 && item.getSpawnDropTimer() > 0) continue;
 
-        for (WasteItem item : beltItems) {
-            if (item.getSpawnDropTimer() <= 0) {
-                if (!canUseMachines() && item.getRequiredStation() != null) continue;
+                boolean needsMachine = (item.getRequiredStation() != null);
+                boolean binAvailable = isBinAvailable(bays, item.getTargetBin());
+                if (needsMachine) {
+                    boolean hasOpenMachine = isMachineTaskActive()
+                            && findEmptyStation(stations, item.getRequiredStation()) != null;
+                    boolean canBinRaw = canUseMachines() && sortBinsEnabled && binAvailable;
+                    if (!hasOpenMachine && !canBinRaw) continue;
+                } else if (!sortBinsEnabled || !binAvailable) {
+                    continue;
+                }
+
                 double d = Math.hypot((item.getX() + 23) - x, (item.getY() + 23) - y);
-                if (d < bestTrashDist) {
+                double score = d;
+                if (priority == BotPriority.BINS_FIRST && needsMachine) {
+                    score += 5000.0; // Strictly prioritize ready-to-sort bin trash first
+                } else if (priority == BotPriority.MACHINES_FIRST) {
+                    if (!needsMachine) {
+                        score += 5000.0; // Strictly prioritize processable trash first
+                    } else if (findEmptyStation(stations, item.getRequiredStation()) == null) {
+                        score += 2500.0; // Deprioritize if its matching machine is currently busy/broken
+                    }
+                }
+
+                if (score < bestTrashScore) {
+                    bestTrashScore = score;
                     bestTrashDist = d;
                     closestTrash = item;
-                    targetIsOnFloor = false;
+                    targetIsOnFloor = (pass == 0);
                 }
             }
         }
@@ -194,7 +279,6 @@ public class CleanerBot implements Movable {
             double standRadius = targetIsOnFloor ? 28 : 52;
             double[] stand = getBestApproachPoint(ix, iy, standRadius, sensor);
 
-            // Always navigate towards the item even while actionCooldown > 0 so movement never freezes!
             boolean arrived = (bestTrashDist <= 86) || navigateTowards(stand[0], stand[1], speed, sensor);
             if ((arrived || Math.hypot(ix - x, iy - y) <= 90) && actionCooldown <= 0) {
                 if (targetIsOnFloor) {
@@ -205,13 +289,13 @@ public class CleanerBot implements Movable {
                 this.heldItem = closestTrash;
                 this.heldItem.clearSpawnDrop();
                 syncHeldPosition();
-                actionCooldown = 30; // 0.5s cooldown after grabbing
+                actionCooldown = 30;
             }
             return null;
         }
 
-        // Priority 3 (Lv.7+ Only): If any bin is full while idle, go wake the Forklift driver!
-        if (canUseForklift()) {
+        // Wake the Forklift driver when idle if any bin is full (Lv.7+ & enabled)
+        if (isForkliftTaskActive()) {
             for (StorageBay bay : bays.values()) {
                 if (bay.isFull() && !bay.isBeingHauled()) {
                     double[] fkStand = getBestApproachPoint(forkliftX + 46, forkliftY + 36, 60, sensor);
@@ -483,6 +567,11 @@ public class CleanerBot implements Movable {
         };
     }
 
+    private boolean isBinAvailable(Map<BinType, StorageBay> bays, BinType type) {
+        StorageBay bay = bays.get(type);
+        return bay != null && !bay.isFull() && !bay.isBeingHauled();
+    }
+
     private WorkStation findEmptyStation(List<WorkStation> stations, StationType type) {
         for (WorkStation ws : stations) {
             if (ws.getType() == type && ws.isEmpty() && !ws.isBroken()) return ws;
@@ -522,7 +611,13 @@ public class CleanerBot implements Movable {
     }
 
     public int getLevel() { return level; }
-    public void setLevel(int level) { this.level = Math.max(0, Math.min(10, level)); }
+    public void setLevel(int level) {
+        this.level = Math.max(0, Math.min(10, level));
+        if ((priority == BotPriority.MACHINES_FIRST && !canUseMachines())
+                || (priority == BotPriority.FORKLIFT_FIRST && !canUseForklift())) {
+            priority = BotPriority.BALANCED;
+        }
+    }
     public void upgrade() { if (level < 10) level++; }
     public double getX() { return x; }
     public double getY() { return y; }

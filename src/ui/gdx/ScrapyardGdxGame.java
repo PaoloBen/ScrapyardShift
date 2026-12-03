@@ -171,6 +171,16 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final Rectangle btnToggleAim  = new Rectangle(260, 256, 380, 36);
     private final Rectangle btnToggleFull = new Rectangle(260, 302, 380, 36);
 
+    // Left-Side Digital CleanerBot Control HUD (Visible when CleanerBot Lv.1+)
+    private boolean botHudExpanded = false;
+    private final Rectangle rectBotHudPanel  = new Rectangle(8, 104, 148, 168);
+    private final Rectangle btnBotHudTab     = new Rectangle(8, 104, 46, 52);
+    private final Rectangle btnBotHudToggle  = new Rectangle(126, 110, 24, 22);
+    private final Rectangle btnBotPriority   = new Rectangle(16, 140, 132, 24);
+    private final Rectangle btnBotToggleBins = new Rectangle(16, 170, 132, 28);
+    private final Rectangle btnBotToggleMach = new Rectangle(16, 203, 132, 28);
+    private final Rectangle btnBotToggleFork = new Rectangle(16, 236, 132, 28);
+
     private final Rectangle btnDebriefRetry = new Rectangle(190, 415, 165, 44);
     private final Rectangle btnDebriefShop  = new Rectangle(368, 415, 165, 44);
     private final Rectangle btnDebriefMenu  = new Rectangle(546, 415, 165, 44);
@@ -368,10 +378,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void releaseThrowOrPlace() {
         chargingThrow = false;
-        if (controller.getPlayer().getHeldItem() != null) {
-            if (throwHoldTimer < THROW_HOLD_DELAY) {
+        Player p = controller.getPlayer();
+        if (p.getHeldItem() != null) {
+            boolean nearBin = controller.getNearbyBay(p.getX(), p.getY(), 96) != null;
+            if (nearBin || throwHoldTimer < THROW_HOLD_DELAY) {
                 controller.interact();
-                playSfx(assets.sfxGrab, 1.0f);
+                if (!nearBin) {
+                    playSfx(assets.sfxGrab, 1.0f);
+                }
             } else {
                 float power = Math.max(0.22f, throwCharge);
                 controller.throwHeldItem(power);
@@ -824,6 +838,44 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (btnHudOptions.contains(mx, my)) { previousState = ScreenState.PLAYING; screenState = ScreenState.OPTIONS; return; }
         if (btnHudPause.contains(mx, my)) { screenState = ScreenState.PAUSED; return; }
 
+        CleanerBot hudBot = controller.getCleanerBot();
+        if (hudBot.getLevel() > 0) {
+            if (!botHudExpanded) {
+                if (btnBotHudTab.contains(mx, my)) {
+                    botHudExpanded = true;
+                    return;
+                }
+            } else if (rectBotHudPanel.contains(mx, my)) {
+                boolean changed = false;
+                if (btnBotHudToggle.contains(mx, my)) {
+                    botHudExpanded = false;
+                } else if (btnBotPriority.contains(mx, my)) {
+                    hudBot.cyclePriority();
+                    playSfx(assets.sfxSuccess, 1.18f);
+                    changed = true;
+                } else if (btnBotToggleBins.contains(mx, my)) {
+                    hudBot.toggleSortBins();
+                    changed = true;
+                } else if (btnBotToggleMach.contains(mx, my)) {
+                    if (hudBot.canUseMachines()) {
+                        hudBot.toggleProcessMachines();
+                        changed = true;
+                    } else {
+                        playSfx(assets.sfxError, 1.0f);
+                    }
+                } else if (btnBotToggleFork.contains(mx, my)) {
+                    if (hudBot.canUseForklift()) {
+                        hudBot.toggleWakeForklift();
+                        changed = true;
+                    } else {
+                        playSfx(assets.sfxError, 1.0f);
+                    }
+                }
+                if (changed) SaveManager.save(controller);
+                return;
+            }
+        }
+
         if (isGameplayPausedByTransition()) return;
 
         if (mobileHudEnabled) {
@@ -994,6 +1046,15 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
+        if (screenState == ScreenState.PAUSED) {
+            if (keycode == Input.Keys.R) {
+                chargingThrow = false;
+                previousState = ScreenState.PAUSED;
+                screenState = ScreenState.RESTART_CONFIRM;
+            }
+            return;
+        }
+
         if (screenState == ScreenState.PLAYING) {
             if (keycode == Input.Keys.R) {
                 chargingThrow = false;
@@ -1028,11 +1089,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         Player p = controller.getPlayer();
         if (p.getHeldItem() == null) {
             for (WorkStation ws : controller.getStations()) {
-                if (ws.isNear(p.getX(), p.getY())) {
-                    if (ws.isBroken() || (!ws.isEmpty() && !ws.isFinished() && !ws.isWrongItemProcessing())) {
-                        launchMachineMinigame(ws);
-                        return;
-                    }
+                if (ws.isNear(p.getX(), p.getY()) && ws.isBroken()) {
+                    launchMachineMinigame(ws);
+                    return;
                 }
             }
         }
@@ -1796,15 +1855,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private String formatUpgradeTitle(String name, int activeLv, int purchasedLv) {
         if (purchasedLv >= 10) {
-            return activeLv >= 10
-                    ? name + "  (Lv.10/10 MAX)"
-                    : name + "  (Lv." + activeLv + " -> Lv.10/10 MAX Queued)";
+            return name + "  (Lv.10/10 MAX)";
         }
-        int nextBuyLv = purchasedLv + 1;
-        if (purchasedLv > activeLv) {
-            return name + "  (Lv." + activeLv + " [+" + (purchasedLv - activeLv) + "] -> Lv." + nextBuyLv + "/10)";
-        }
-        return name + "  (Lv." + activeLv + " -> Lv." + nextBuyLv + "/10)";
+        return name + "  (Lv." + purchasedLv + " -> Lv." + (purchasedLv + 1) + "/10)";
     }
 
     private void drawShopUpgradeRow(Rectangle row, String title, String subtitle, String priceTag, Color rowColor, int iconType) {
@@ -1870,7 +1923,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         Player p = controller.getPlayer();
-        boolean activeThrowCharge = chargingThrow && throwHoldTimer >= THROW_HOLD_DELAY;
+        boolean nearBin = controller.getNearbyBay(p.getX(), p.getY(), 96) != null;
+        boolean activeThrowCharge = chargingThrow && !nearBin && throwHoldTimer >= THROW_HOLD_DELAY;
         if (p.getHeldItem() != null) {
             int maxDist = activeThrowCharge ? (int) (75 + throwCharge * 95) : 85;
             Color dotCol = activeThrowCharge
@@ -1980,6 +2034,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawArcadeButton(btnHudCustomize, "CUSTOMIZE", new Color(0.20f, 0.55f, 0.82f, 0.95f));
         drawArcadeButton(btnHudOptions,   "OPTIONS",   new Color(0.55f, 0.27f, 0.68f, 0.95f));
         drawArcadeButton(btnHudPause,     "PAUSE",     new Color(0.30f, 0.36f, 0.42f, 0.95f));
+
+        // 3.5 Left-Side Digital CleanerBot Interface (Unlocked at Lv.1+)
+        if (controller.getCleanerBot().getLevel() > 0) {
+            drawBotControlHud();
+        }
 
         // 4. Bottom-Left Score & Streak (auto-widens for 5+ digit scores)
         String scoreTxt = String.valueOf(p.getScore());
@@ -2332,11 +2391,31 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             );
 
             int cap = Math.max(1, bay.getCapacity());
-            float pipW = Math.max(4f, (72f / cap) - 2f);
-            for (int i = 0; i < cap; i++) {
-                boolean filled = i < bay.getFillLevel();
-                Color pipCol = bay.isFull() ? Color.RED : (filled ? Color.YELLOW : new Color(0f, 0f, 0f, 0.45f));
-                drawBox(bay.getX() + 8 + i * (pipW + 2f), bay.getY() + 63, pipW, 5, pipCol, Color.BLACK);
+            float barX = bay.getX() + 8f;
+            float barY = bay.getY() + 63f;
+            float barW = 72f;
+            drawBox(barX, barY, barW, 6f, new Color(0.06f, 0.08f, 0.10f, 0.90f), Color.BLACK);
+
+            if (cap <= 12) {
+                float gap = 1.5f;
+                float pipW = (barW - gap * (cap - 1)) / cap;
+                for (int i = 0; i < cap; i++) {
+                    if (i < bay.getFillLevel()) {
+                        Color pipCol = bay.isFull() ? Color.RED : Color.YELLOW;
+                        drawBox(barX + i * (pipW + gap), barY, pipW, 6f, pipCol, Color.CLEAR);
+                    }
+                }
+            } else {
+                float ratio = Math.min(1f, (float) bay.getFillLevel() / cap);
+                if (ratio > 0f) {
+                    Color barCol = bay.isFull() ? Color.RED : Color.YELLOW;
+                    drawBox(barX, barY, barW * ratio, 6f, barCol, Color.CLEAR);
+                }
+                batch.setColor(0f, 0f, 0f, 0.45f);
+                for (int i = 2; i < cap; i += 2) {
+                    batch.draw(assets.whitePixel, barX + (barW * i / cap), V_HEIGHT - barY - 6f, 1f, 6f);
+                }
+                batch.setColor(Color.WHITE);
             }
         }
     }
@@ -2356,7 +2435,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (nearWs != null) {
             String action = nearWs.isBroken()
                     ? "[SPACE/Click: Repair Minigame!]"
-                    : (nearWs.isEmpty() ? "[Tap/Throw: Load]" : (nearWs.isFinished() ? "[Tap: Grab]" : "[Tap: Overdrive Minigame]"));
+                    : (nearWs.isEmpty() ? "[Tap/Throw: Load]" : (nearWs.isFinished() ? "[Tap: Grab]" : "[Processing...]"));
             String tag = nearWs.getType().getLabel() + " (HP:" + nearWs.getHealth() + "%) " + action;
             drawFloatingIndicatorBadge((float) nearWs.getX() + 42f, (float) nearWs.getY() - 22f, tag,
                     nearWs.isBroken() ? Color.RED : Color.CYAN);
@@ -2487,6 +2566,100 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 drawBox(px - 10 * scale + eyeOffsetX, py - 16 * scale + eyeOffsetY + bob, 20 * scale, 6 * scale, visorColor, Color.WHITE);
             }
         }
+    }
+
+    private void drawBotControlHud() {
+        CleanerBot bot = controller.getCleanerBot();
+        Color hudBg = new Color(0.05f, 0.11f, 0.14f, 0.92f);
+        Color cyberBorder = new Color(0.12f, 0.86f, 0.78f, 0.96f);
+
+        if (!botHudExpanded) {
+            activeUiButtons.add(btnBotHudTab);
+            boolean hov = btnBotHudTab.contains(mouseX, mouseY);
+            drawArcadePanel(btnBotHudTab.x, btnBotHudTab.y, btnBotHudTab.width, btnBotHudTab.height,
+                    hudBg, hov ? Color.YELLOW : cyberBorder);
+            drawCleanerBot(btnBotHudTab.x + 23f, btnBotHudTab.y + 30f, 0.50f, menuAnimTick * 1.1f, 0f);
+            Color led = ((int) (menuAnimTick * 0.5f) % 2 == 0) ? Color.GREEN : Color.CYAN;
+            drawBox(btnBotHudTab.x + 36f, btnBotHudTab.y + 6f, 5f, 5f, led, Color.BLACK);
+            drawCenteredText(assets.fontSmall, ">", btnBotHudTab.x + 23f, btnBotHudTab.y + 45f, Color.CYAN);
+            return;
+        }
+
+        // Main Digital Chassis
+        drawArcadePanel(rectBotHudPanel.x, rectBotHudPanel.y, rectBotHudPanel.width, rectBotHudPanel.height, hudBg, cyberBorder);
+
+        // Subtle CRT Scanlines & Animated Telemetry Sweep
+        batch.setColor(0.10f, 0.85f, 0.80f, 0.06f);
+        for (float sy = rectBotHudPanel.y + 4f; sy < rectBotHudPanel.y + rectBotHudPanel.height - 4f; sy += 4f) {
+            batch.draw(assets.whitePixel, rectBotHudPanel.x + 3f, V_HEIGHT - sy - 1f, rectBotHudPanel.width - 6f, 1f);
+        }
+        float sweepY = rectBotHudPanel.y + 6f + ((menuAnimTick * 6f) % (rectBotHudPanel.height - 14f));
+        batch.setColor(0.15f, 0.95f, 0.88f, 0.12f);
+        batch.draw(assets.whitePixel, rectBotHudPanel.x + 3f, V_HEIGHT - sweepY - 5f, rectBotHudPanel.width - 6f, 5f);
+        batch.setColor(Color.WHITE);
+
+        // Header: Live Mini Bot Portrait + Title + Collapse Toggle
+        drawBox(14f, 108f, 26f, 26f, new Color(0.03f, 0.07f, 0.10f, 1f), cyberBorder);
+        drawCleanerBot(27f, 125f, 0.42f, menuAnimTick * 1.1f, 0f);
+        Color ledCol = ((int) (menuAnimTick * 0.5f) % 2 == 0) ? Color.GREEN : new Color(0.1f, 0.45f, 0.35f, 1f);
+        drawBox(44f, 112f, 5f, 5f, ledCol, Color.BLACK);
+        assets.fontSmall.setColor(Color.CYAN);
+        assets.fontSmall.draw(batch, "BOT-OS", 52f, V_HEIGHT - 109f);
+        assets.fontSmall.setColor(Color.GOLD);
+        assets.fontSmall.draw(batch, "LV." + bot.getLevel(), 52f, V_HEIGHT - 122f);
+        drawArcadeButton(btnBotHudToggle, "-", new Color(0.14f, 0.28f, 0.34f, 1f));
+
+        // Priority Mode Selector
+        activeUiButtons.add(btnBotPriority);
+        boolean priHov = btnBotPriority.contains(mouseX, mouseY);
+        drawBox(btnBotPriority.x, btnBotPriority.y, btnBotPriority.width, btnBotPriority.height,
+                priHov ? new Color(0.10f, 0.28f, 0.36f, 1f) : new Color(0.07f, 0.18f, 0.24f, 1f),
+                priHov ? Color.YELLOW : cyberBorder);
+        drawCenteredText(assets.fontSmall, "PRI: " + bot.getPriority().getLabel(),
+                btnBotPriority.x + btnBotPriority.width / 2f, btnBotPriority.y + btnBotPriority.height / 2f, Color.YELLOW);
+
+        // 3 Toggleable Module Rows Using Live Game Sprites
+        drawBotModuleRow(btnBotToggleBins, assets.getBaySprite(BinType.RECYCLABLE, 2, 4),
+                "BINS", true, bot.isSortBinsEnabled(), 1);
+        drawBotModuleRow(btnBotToggleMach, assets.getStationSprite(StationType.WASHER),
+                "PROC", bot.canUseMachines(), bot.isProcessMachinesEnabled(), 4);
+        drawBotModuleRow(btnBotToggleFork, assets.forkliftTexture,
+                "HAUL", bot.canUseForklift(), bot.isWakeForkliftEnabled(), 7);
+    }
+
+    private void drawBotModuleRow(Rectangle row, Texture sprite, String label,
+                                  boolean unlocked, boolean enabled, int reqLevel) {
+        activeUiButtons.add(row);
+        boolean hov = row.contains(mouseX, mouseY);
+        Color rowBg = !unlocked
+                ? new Color(0.08f, 0.09f, 0.11f, 0.90f)
+                : (hov ? new Color(0.11f, 0.24f, 0.30f, 0.96f) : new Color(0.07f, 0.15f, 0.19f, 0.94f));
+        Color rowBorder = !unlocked
+                ? Color.DARK_GRAY
+                : (enabled ? new Color(0.18f, 0.85f, 0.52f, 1f) : new Color(0.75f, 0.28f, 0.24f, 1f));
+
+        drawBox(row.x, row.y, row.width, row.height, rowBg, hov ? Color.YELLOW : rowBorder);
+
+        // Sprite Icon Frame
+        drawBox(row.x + 4f, row.y + 4f, 24f, 20f, new Color(0.04f, 0.08f, 0.10f, 1f), Color.DARK_GRAY);
+        batch.setColor(unlocked ? Color.WHITE : new Color(0.45f, 0.45f, 0.45f, 0.65f));
+        batch.draw(sprite, row.x + 6f, V_HEIGHT - (row.y + 22f), 20f, 16f);
+        batch.setColor(Color.WHITE);
+
+        // Module Label
+        drawCenteredText(assets.fontSmall, label, row.x + 54f, row.y + row.height / 2f,
+                unlocked ? Color.WHITE : Color.GRAY);
+
+        // Digital Switch Pill (ON / OFF / LV.X Locked)
+        float pillX = row.x + row.width - 44f;
+        float pillY = row.y + 5f;
+        Color pillBg = !unlocked
+                ? new Color(0.24f, 0.14f, 0.14f, 1f)
+                : (enabled ? new Color(0.14f, 0.72f, 0.38f, 1f) : new Color(0.62f, 0.18f, 0.18f, 1f));
+        String pillTxt = !unlocked ? ("LV." + reqLevel) : (enabled ? "ON" : "OFF");
+        drawBox(pillX, pillY, 38f, 18f, pillBg, Color.BLACK);
+        drawCenteredText(assets.fontSmall, pillTxt, pillX + 19f, pillY + 9f,
+                unlocked ? Color.WHITE : Color.ORANGE);
     }
 
     private void drawMobileTouchControls() {

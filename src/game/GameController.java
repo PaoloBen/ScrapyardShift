@@ -177,7 +177,7 @@ public class GameController {
         if (botDelivered != null) {
             handleRoute(botDelivered, bays.get(botDelivered.getTargetBin()));
         }
-        if (cleanerBot.canUseForklift() && forkliftState == ForkliftState.IDLE
+        if (cleanerBot.isForkliftTaskActive() && forkliftState == ForkliftState.IDLE
                 && isNearForklift(cleanerBot.getX(), cleanerBot.getY(), 130) && hasAnyFullBin()) {
             tryDispatchForklift();
         }
@@ -718,16 +718,11 @@ public class GameController {
         }
 
         WorkStation nearStation = getNearbyStation(px, py, 92);
-        if (nearStation != null && !nearStation.isEmpty()) {
-            if (nearStation.isFinished()) {
-                WasteItem item = nearStation.removeItem();
-                player.setHeldItem(item);
-                popups.add(new FloatingText("Picked up: " + item.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
-                lastFeedback = "Picked up processed " + item.getDisplayTag() + "! Walk to the matching Bin to drop off.";
-            } else if (!nearStation.isWrongItemProcessing()) {
-                nearStation.boostProcess();
-                popups.add(new FloatingText("BOOST!", nearStation.getX() + 20, nearStation.getY() - 8, Color.YELLOW));
-            }
+        if (nearStation != null && nearStation.isFinished()) {
+            WasteItem item = nearStation.removeItem();
+            player.setHeldItem(item);
+            popups.add(new FloatingText("Picked up: " + item.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
+            lastFeedback = "Picked up processed " + item.getDisplayTag() + "! Walk to the matching Bin to drop off.";
             return;
         }
 
@@ -978,6 +973,10 @@ public class GameController {
         this.player.clearPendingCredits();
         this.player.getCosmetics().resetDefaults();
         this.cleanerBot.setLevel(0);
+        this.cleanerBot.setPriority(model.bot.CleanerBot.BotPriority.BALANCED);
+        this.cleanerBot.setSortBinsEnabled(true);
+        this.cleanerBot.setProcessMachinesEnabled(true);
+        this.cleanerBot.setWakeForkliftEnabled(true);
         this.shop.resetAll(this.player, this.bays.values());
         resetGame();
         this.activeRun = false;
