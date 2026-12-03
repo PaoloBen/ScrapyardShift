@@ -67,6 +67,14 @@ public class SaveManager {
         props.setProperty("skinIndex", String.valueOf(cos.getSkinIndex()));
         props.setProperty("visorIndex", String.valueOf(cos.getVisorIndex()));
 
+        OperatorCosmetics cos2 = controller.getPlayer2().getCosmetics();
+        props.setProperty("p1Customized", String.valueOf(controller.isP1Customized()));
+        props.setProperty("p2Customized", String.valueOf(controller.isP2Customized()));
+        props.setProperty("p2HardhatIndex", String.valueOf(cos2.getHardhatIndex()));
+        props.setProperty("p2SuitIndex", String.valueOf(cos2.getSuitIndex()));
+        props.setProperty("p2SkinIndex", String.valueOf(cos2.getSkinIndex()));
+        props.setProperty("p2VisorIndex", String.valueOf(cos2.getVisorIndex()));
+
         props.setProperty("botPriority", bot.getPriority().name());
         props.setProperty("botSortBins", String.valueOf(bot.isSortBinsEnabled()));
         props.setProperty("botProcessMachines", String.valueOf(bot.isProcessMachinesEnabled()));
@@ -140,6 +148,15 @@ public class SaveManager {
                     Integer.parseInt(props.getProperty("skinIndex", "1")),
                     Integer.parseInt(props.getProperty("visorIndex", "0"))
             );
+            controller.getPlayer2().getCosmetics().setSavedIndices(
+                    Integer.parseInt(props.getProperty("p2HardhatIndex", "1")),
+                    Integer.parseInt(props.getProperty("p2SuitIndex", "1")),
+                    Integer.parseInt(props.getProperty("p2SkinIndex", "1")),
+                    Integer.parseInt(props.getProperty("p2VisorIndex", "0"))
+            );
+            boolean defaultP1Done = controller.hasActiveRun();
+            controller.setP1Customized(Boolean.parseBoolean(props.getProperty("p1Customized", String.valueOf(defaultP1Done))));
+            controller.setP2Customized(Boolean.parseBoolean(props.getProperty("p2Customized", "false")));
             return true;
         } catch (Exception e) {
             return false;

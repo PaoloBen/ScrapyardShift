@@ -63,6 +63,11 @@ public class StorageBay implements Renderable {
         return fillLevel >= capacity;
     }
 
+    public boolean isReadyToHaul() {
+        return fillLevel >= baseCapacity;
+    }
+
+    public int getBaseCapacity() { return baseCapacity; }
     public BinType getType() { return type; }
     public int getFillLevel() { return fillLevel; }
     public int getValidHaulUnits() { return validHaulUnits; }

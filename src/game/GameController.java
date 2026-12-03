@@ -13,6 +13,10 @@ import java.util.*;
 
 public class GameController {
     private final Player player;
+    private final Player player2;
+    private boolean coopMode = false;
+    private boolean p1Customized = false;
+    private boolean p2Customized = false;
     private final List<FacilityLevel> levels;
     private int currentLevelIndex;
     private int maxUnlockedLevel = 0;
@@ -64,6 +68,9 @@ public class GameController {
 
     public GameController(String playerName) {
         this.player = new Player(playerName);
+        this.player2 = new Player("Operator 2");
+        this.player2.setKeyboardAimMode(true);
+        this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
         this.levels = List.of(
                 new BarangayLevel(),                                               // 1
                 new IndustrialLevel(),                                             // 2
@@ -141,6 +148,10 @@ public class GameController {
     }
 
     public void updateTick(double moveDx, double moveDy) {
+        updateTick(moveDx, moveDy, 0, 0);
+    }
+
+    public void updateTick(double p1Dx, double p1Dy, double p2Dx, double p2Dy) {
         popups.removeIf(FloatingText::update);
         if (screenShake > 0) screenShake--;
 
@@ -165,7 +176,11 @@ public class GameController {
             return;
         }
 
-        movePlayerWithCollisions(moveDx, moveDy);
+        player2.setSpeedMultiplier(player.getSpeedMultiplier());
+        movePlayerWithCollisions(player, p1Dx, p1Dy);
+        if (coopMode) {
+            movePlayerWithCollisions(player2, p2Dx, p2Dy);
+        }
         updateForkliftAnimation();
 
         boolean horizontalBelt = Math.abs(beltEndX - beltStartX) >= Math.abs(beltEndY - beltStartY);
@@ -316,6 +331,7 @@ public class GameController {
             beltItems.clear();
             thrownItems.clear();
             player.setHeldItem(null);
+            player2.setHeldItem(null);
             lastFeedback = level.getTitle().toUpperCase() + " QUOTA MET! Earned +$" + lastEarnedShiftCredits + "!";
         }
     }
@@ -524,12 +540,16 @@ public class GameController {
     }
 
     private StorageBay findNextFullBin() {
+        StorageBay best = null;
         for (StorageBay bay : bays.values()) {
-            if (bay.isFull() && !bay.isBeingHauled()) {
-                return bay;
+            if (bay.isReadyToHaul() && !bay.isBeingHauled()) {
+                if (best == null || (bay.isFull() && !best.isFull())
+                        || (bay.isFull() == best.isFull() && bay.getFillLevel() > best.getFillLevel())) {
+                    best = bay;
+                }
             }
         }
-        return null;
+        return best;
     }
 
     private boolean tryLoadItemIntoStation(WasteItem item, WorkStation station) {
@@ -552,19 +572,19 @@ public class GameController {
         }
     }
 
-    private void movePlayerWithCollisions(double moveDx, double moveDy) {
-        double oldX = player.getX();
-        double oldY = player.getY();
+    private void movePlayerWithCollisions(Player actor, double moveDx, double moveDy) {
+        double oldX = actor.getX();
+        double oldY = actor.getY();
 
         if (isPointBlocked(oldX, oldY, 15)) {
-            nudgePlayerOutOfObstacles();
-            oldX = player.getX();
-            oldY = player.getY();
+            nudgePlayerOutOfObstacles(actor);
+            oldX = actor.getX();
+            oldY = actor.getY();
         }
 
-        player.move(moveDx, moveDy, 30, 865, 68, 465);
-        double targetX = player.getX();
-        double targetY = player.getY();
+        actor.move(moveDx, moveDy, 30, 865, 68, 465);
+        double targetX = actor.getX();
+        double targetY = actor.getY();
 
         double finalX = oldX;
         double finalY = oldY;
@@ -576,19 +596,24 @@ public class GameController {
             finalY = targetY;
         }
 
-        player.setCoordinates(finalX, finalY);
+        actor.setCoordinates(finalX, finalY);
     }
 
     private void nudgePlayerOutOfObstacles() {
-        double px = player.getX();
-        double py = player.getY();
+        nudgePlayerOutOfObstacles(player);
+        nudgePlayerOutOfObstacles(player2);
+    }
+
+    private void nudgePlayerOutOfObstacles(Player actor) {
+        double px = actor.getX();
+        double py = actor.getY();
         for (int r = 15; r <= 150; r += 15) {
             for (int a = 0; a < 8; a++) {
                 double ang = a * (Math.PI / 4.0);
                 double nx = Math.max(40, Math.min(735, px + Math.cos(ang) * r));
                 double ny = Math.max(75, Math.min(435, py + Math.sin(ang) * r));
                 if (!isPointBlocked(nx, ny, 16)) {
-                    player.setCoordinates(nx, ny);
+                    actor.setCoordinates(nx, ny);
                     return;
                 }
             }
@@ -637,10 +662,14 @@ public class GameController {
     }
 
     public boolean canPlaceHeldItemDirectly() {
-        WasteItem held = player.getHeldItem();
+        return canPlaceHeldItemDirectly(player);
+    }
+
+    public boolean canPlaceHeldItemDirectly(Player actor) {
+        WasteItem held = actor.getHeldItem();
         if (held == null) return false;
-        double px = player.getX();
-        double py = player.getY();
+        double px = actor.getX();
+        double py = actor.getY();
         StorageBay nearBay = getNearbyBay(px, py, 96);
         if (nearBay != null && !nearBay.isBeingHauled()) return true;
         WorkStation nearStation = getNearbyStation(px, py, 92);
@@ -648,17 +677,21 @@ public class GameController {
     }
 
     public void throwHeldItem(float chargeRatio) {
+        throwHeldItem(player, chargeRatio);
+    }
+
+    public void throwHeldItem(Player actor, float chargeRatio) {
         if (inLockerRoom || gameOver || gameWon || shiftVictoryPending) return;
-        WasteItem held = player.getHeldItem();
+        WasteItem held = actor.getHeldItem();
         if (held == null) return;
 
-        double px = player.getX();
-        double py = player.getY();
-        player.setHeldItem(null);
+        double px = actor.getX();
+        double py = actor.getY();
+        actor.setHeldItem(null);
         held.setPosition(px - 23, py - 23);
 
         double speed = 10.5 + (Math.max(0f, Math.min(1f, chargeRatio)) * 11.5);
-        held.launch(player.getThrowDx() * speed, player.getThrowDy() * speed);
+        held.launch(actor.getThrowDx() * speed, actor.getThrowDy() * speed);
         thrownItems.add(held);
 
         String tag = (chargeRatio >= 0.7f) ? "POWER THROW!" : "THROW!";
@@ -667,29 +700,33 @@ public class GameController {
     }
 
     public void interact() {
+        interact(player);
+    }
+
+    public void interact(Player actor) {
         if (inLockerRoom || gameOver || gameWon || shiftVictoryPending) return;
 
-        double px = player.getX();
-        double py = player.getY();
-        WasteItem held = player.getHeldItem();
+        double px = actor.getX();
+        double py = actor.getY();
+        WasteItem held = actor.getHeldItem();
 
         if (held != null) {
             StorageBay nearBay = getNearbyBay(px, py, 96);
             if (nearBay != null && !nearBay.isBeingHauled()) {
                 handleRoute(held, nearBay);
-                player.setHeldItem(null);
+                actor.setHeldItem(null);
                 return;
             }
 
             WorkStation nearStation = getNearbyStation(px, py, 92);
             if (nearStation != null && nearStation.isEmpty()) {
                 if (tryLoadItemIntoStation(held, nearStation)) {
-                    player.setHeldItem(null);
+                    actor.setHeldItem(null);
                 }
                 return;
             }
 
-            throwHeldItem(0.25f);
+            throwHeldItem(actor, 0.25f);
             return;
         }
 
@@ -706,7 +743,7 @@ public class GameController {
         }
         if (closestFloor != null) {
             thrownItems.remove(closestFloor);
-            player.setHeldItem(closestFloor);
+            actor.setHeldItem(closestFloor);
             popups.add(new FloatingText("Picked up: " + closestFloor.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
             lastFeedback = "Picked up " + closestFloor.getDisplayTag() + " off the floor!";
             return;
@@ -720,7 +757,7 @@ public class GameController {
         WorkStation nearStation = getNearbyStation(px, py, 92);
         if (nearStation != null && nearStation.isFinished()) {
             WasteItem item = nearStation.removeItem();
-            player.setHeldItem(item);
+            actor.setHeldItem(item);
             popups.add(new FloatingText("Picked up: " + item.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
             lastFeedback = "Picked up processed " + item.getDisplayTag() + "! Walk to the matching Bin to drop off.";
             return;
@@ -738,7 +775,7 @@ public class GameController {
         if (closestBelt != null) {
             beltItems.remove(closestBelt);
             closestBelt.clearSpawnDrop();
-            player.setHeldItem(closestBelt);
+            actor.setHeldItem(closestBelt);
             popups.add(new FloatingText("Picked up: " + closestBelt.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
             lastFeedback = "Picked up " + closestBelt.getDisplayTag() + "! Throw into Machines or walk to Bins!";
             return;
@@ -827,7 +864,7 @@ public class GameController {
 
     public boolean hasAnyFullBin() {
         for (StorageBay bay : bays.values()) {
-            if (bay.isFull() && !bay.isBeingHauled()) return true;
+            if (bay.isReadyToHaul() && !bay.isBeingHauled()) return true;
         }
         return false;
     }
@@ -837,17 +874,18 @@ public class GameController {
             lastFeedback = "Forklift is already hauling bins!";
             return false;
         }
-        StorageBay nextFull = findNextFullBin();
-        if (nextFull == null) {
-            popups.add(new FloatingText("NO FULL BINS!", (int) forkliftX, (int) forkliftY - 12, Color.ORANGE));
-            lastFeedback = "Forklift Driver Sleeping: Fill at least one bin completely before waking him!";
+        StorageBay nextReady = findNextFullBin();
+        if (nextReady == null) {
+            popups.add(new FloatingText("NEED 4+ IN A BIN!", (int) forkliftX, (int) forkliftY - 12, Color.ORANGE));
+            lastFeedback = "Forklift Driver Sleeping: Put at least 4 items in a bin before waking him!";
             return false;
         }
 
-        this.activeHaulBay = nextFull;
+        this.activeHaulBay = nextReady;
         this.forkliftState = ForkliftState.TO_FULL_BIN;
         popups.add(new FloatingText("DRIVER AWAKE! HAULING!", (int) forkliftX - 15, (int) forkliftY - 12, Color.CYAN));
-        lastFeedback = "Forklift driver woke up! En route to haul full " + nextFull.getType().name() + " bin!";
+        lastFeedback = "Forklift driver woke up! En route to haul " + nextReady.getType().name()
+                + " bin (" + nextReady.getFillLevel() + "/" + nextReady.getCapacity() + ")!";
         return true;
     }
 
@@ -874,7 +912,9 @@ public class GameController {
         this.gameWon = false;
         this.shop.applyPendingUpgrades(player, cleanerBot, bays.values());
         applyStageLayout();
-        this.player.resetPosition(400, 260);
+        this.player.resetPosition(coopMode ? 365 : 400, 260);
+        this.player2.setSpeedMultiplier(this.player.getSpeedMultiplier());
+        this.player2.resetPosition(445, 260);
         nudgePlayerOutOfObstacles();
         model.save.SaveManager.save(this);
         this.lastFeedback = "Deployed to " + getCurrentLevel().getTitle() + "! Complete quota before 5:00 expires!";
@@ -931,8 +971,12 @@ public class GameController {
             stations.forEach(WorkStation::clear);
             bays.values().forEach(StorageBay::empty);
             player.setHeldItem(null);
+            player2.setHeldItem(null);
+            player2.setSpeedMultiplier(player.getSpeedMultiplier());
             cleanerBot.reset();
             applyStageLayout();
+            player.resetPosition(coopMode ? 365 : 400, 260);
+            player2.resetPosition(445, 260);
             nudgePlayerOutOfObstacles();
             if (getCurrentLevel() instanceof TyphoonLevel typhoon) {
                 typhoon.triggerSurgeEvent();
@@ -972,6 +1016,10 @@ public class GameController {
         this.player.resetScore();
         this.player.clearPendingCredits();
         this.player.getCosmetics().resetDefaults();
+        this.player2.resetUpgrades();
+        this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
+        this.p1Customized = false;
+        this.p2Customized = false;
         this.cleanerBot.setLevel(0);
         this.cleanerBot.setPriority(model.bot.CleanerBot.BotPriority.BALANCED);
         this.cleanerBot.setSortBinsEnabled(true);
@@ -1000,7 +1048,10 @@ public class GameController {
         this.cleanerBot.reset();
         this.player.setHeldItem(null);
         this.player.resetScore();
-        this.player.resetPosition(400, 260);
+        this.player.resetPosition(coopMode ? 365 : 400, 260);
+        this.player2.setHeldItem(null);
+        this.player2.setSpeedMultiplier(this.player.getSpeedMultiplier());
+        this.player2.resetPosition(445, 260);
         nudgePlayerOutOfObstacles();
         this.player.getComplianceMeter().reset(100);
         this.player.getStreakMeter().reset(0);
@@ -1013,6 +1064,13 @@ public class GameController {
     public model.bot.CleanerBot getCleanerBot() { return cleanerBot; }
     public model.shop.UpgradeShop getShop() { return shop; }
     public Player getPlayer() { return player; }
+    public Player getPlayer2() { return player2; }
+    public boolean isCoopMode() { return coopMode; }
+    public void setCoopMode(boolean coopMode) { this.coopMode = coopMode; }
+    public boolean isP1Customized() { return p1Customized; }
+    public void setP1Customized(boolean p1Customized) { this.p1Customized = p1Customized; }
+    public boolean isP2Customized() { return p2Customized; }
+    public void setP2Customized(boolean p2Customized) { this.p2Customized = p2Customized; }
     public List<FacilityLevel> getLevels() { return levels; }
     public FacilityLevel getCurrentLevel() { return levels.get(currentLevelIndex); }
     public int getCurrentLevelIndex() { return currentLevelIndex; }

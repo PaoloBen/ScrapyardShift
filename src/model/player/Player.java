@@ -78,7 +78,9 @@ public class Player implements Renderable {
             this.throwDy = moveUnitY;
         }
 
-        double speed = ((dashTimer > 0) ? 8.5 : 4.2) * speedMultiplier;
+        // Scale walk speed by analog stick tilt (0..1); keyboard diagonals & dashes still hit full 1.0
+        double throttle = (dashTimer > 0) ? 1.0 : Math.min(1.0, length);
+        double speed = ((dashTimer > 0) ? 8.5 : 4.2 * throttle) * speedMultiplier;
         double nextX = Math.max(minX, Math.min(maxX, this.x + moveUnitX * speed));
         double nextY = Math.max(minY, Math.min(maxY, this.y + moveUnitY * speed));
 
@@ -86,7 +88,7 @@ public class Player implements Renderable {
 
         this.x = nextX;
         this.y = nextY;
-        this.walkCycle += 0.35;
+        this.walkCycle += 0.12 + (0.23 * throttle);
 
         syncHeldItemPosition();
     }
