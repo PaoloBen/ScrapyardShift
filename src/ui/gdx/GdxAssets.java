@@ -39,6 +39,13 @@ public class GdxAssets {
     public Sound sfxDoorSlam;
     public Sound sfxVictoryFanfare;
     public Sound sfxGameOverTrack;
+    public Sound sfxWasher;
+    public Sound sfxDismantler;
+    public Sound sfxNeutralizer;
+    public Sound sfxMachineDone;
+    public Sound sfxMachineWrong;
+    public Sound sfxMachineBreak;
+    public Sound sfxForkliftStart;
 
     public final Sound[] bgmStages = new Sound[20];
     public Sound bgmMenu;
@@ -204,8 +211,15 @@ public class GdxAssets {
         sfxError          = loadCustomOrGenerate("sfx_error",     () -> generateToneSound(220, 110, 0.28f));
         sfxClick          = loadCustomOrGenerate("sfx_click",     () -> generateToneSound(800, 900, 0.04f));
         sfxDoorSlam       = loadCustomOrGenerate("sfx_door_slam", this::generateDoorSlamSound);
-        sfxVictoryFanfare = loadCustomOrGenerate("sfx_victory",   () -> generateJingle(new int[]{523, 659, 784, 1046, 784, 1046}, 0.14f));
-        sfxGameOverTrack  = loadCustomOrGenerate("sfx_gameover",  () -> generateJingle(new int[]{392, 370, 349, 330, 293, 261}, 0.20f));
+        sfxVictoryFanfare = loadCustomOrGenerate("sfx_victory",     () -> generateJingle(new int[]{523, 659, 784, 1046, 784, 1046}, 0.14f));
+        sfxGameOverTrack  = loadCustomOrGenerate("sfx_gameover",    () -> generateJingle(new int[]{392, 370, 349, 330, 293, 261}, 0.20f));
+        sfxWasher         = loadCustomOrGenerate("sfx_washer",         this::generateWasherLoopSound);
+        sfxDismantler     = loadCustomOrGenerate("sfx_dismantler",     this::generateDismantlerLoopSound);
+        sfxNeutralizer    = loadCustomOrGenerate("sfx_neutralizer",    this::generateNeutralizerLoopSound);
+        sfxMachineDone    = loadCustomOrGenerate("sfx_machine_done",   () -> generateJingle(new int[]{659, 880, 1175}, 0.08f));
+        sfxMachineWrong   = loadCustomOrGenerate("sfx_machine_wrong",  this::generateMachineWrongSound);
+        sfxMachineBreak   = loadCustomOrGenerate("sfx_machine_break",  this::generateMachineBreakSound);
+        sfxForkliftStart  = loadCustomOrGenerate("sfx_forklift_start", this::generateForkliftStartSound);
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
@@ -232,21 +246,135 @@ public class GdxAssets {
                 {147, 220, 147, 220, 175, 261, 196, 147}
         };
 
-        // 20 Unique Stage Tracks (bgm_stage_1.ogg .. bgm_stage_20.ogg)
-        for (int i = 0; i < 20; i++) {
-            final int stageIdx = i;
-            bgmStages[i] = loadCustomOrGenerate("bgm_stage_" + (i + 1), () -> {
-                int[] mel = baseMelodies[stageIdx % 5].clone();
-                int[] bas = baseBass[stageIdx % 5].clone();
-                double pitchShift = Math.pow(1.035, stageIdx / 2);
-                for (int k = 0; k < mel.length; k++) mel[k] = (int) (mel[k] * pitchShift);
-                for (int k = 0; k < bas.length; k++) bas[k] = (int) (bas[k] * pitchShift);
-                int tempo = 7 + (stageIdx % 4);
+        // Load 4 Stage Tracks (bgm_stage_1.ogg .. bgm_stage_4.ogg) and cycle across all 20 levels
+        Sound[] stagePool = new Sound[4];
+        for (int t = 0; t < 4; t++) {
+            final int trackIdx = t;
+            stagePool[t] = loadCustomOrGenerate("bgm_stage_" + (t + 1), () -> {
+                int[] mel = baseMelodies[trackIdx].clone();
+                int[] bas = baseBass[trackIdx].clone();
+                int tempo = 7 + trackIdx;
                 return generateStageTrack(mel, bas, tempo, true);
             });
         }
+        for (int i = 0; i < 20; i++) {
+            // Cycles 1, 2, 3, 4 every level (change to stagePool[i / 5] for 5-level blocks instead)
+            bgmStages[i] = stagePool[i % 4];
+        }
 
         bgmLoop = bgmMenu;
+    }
+
+    private Sound generateWasherLoopSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.60f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double swirl = 0.55 + 0.45 * Math.sin(2.0 * Math.PI * (1.0 / 0.60) * t);
+            double hum = Math.sin(2.0 * Math.PI * 115.0 * t) * 4200;
+            double slosh = ((Math.random() - 0.5) * 6500) * swirl;
+            short val = (short) Math.max(-32000, Math.min(32000, hum + slosh));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateDismantlerLoopSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.50f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double grind = 0.6 + 0.4 * Math.sin(2.0 * Math.PI * 14.0 * t);
+            double saw = Math.tanh(Math.sin(2.0 * Math.PI * 190.0 * t) * 3.5) * 5200 * grind;
+            double spark = ((Math.random() - 0.5) * 2400) * grind;
+            short val = (short) Math.max(-32000, Math.min(32000, saw + spark));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateNeutralizerLoopSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.80f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double pulse = 0.65 + 0.35 * Math.sin(2.0 * Math.PI * 2.5 * t);
+            double core = Math.sin(2.0 * Math.PI * 220.0 * t) * 4500;
+            double harmonic = Math.sin(2.0 * Math.PI * 330.0 * t) * 2800;
+            short val = (short) Math.max(-32000, Math.min(32000, (core + harmonic) * pulse));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateMachineWrongSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.36f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double p = (double) i / numSamples;
+            double pulse = (p < 0.42 || p > 0.54) ? 1.0 : 0.15;
+            double buzz = Math.tanh(Math.sin(2.0 * Math.PI * 165.0 * t) * 3.0) * 9000;
+            double clash = Math.tanh(Math.sin(2.0 * Math.PI * 124.0 * t) * 2.5) * 6000;
+            short val = (short) Math.max(-32000, Math.min(32000, (buzz + clash) * pulse * (1.0 - p * 0.4)));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateMachineBreakSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.65f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double freq = 420.0 * Math.pow(0.11, p);
+            double powerDown = Math.tanh(Math.sin(2.0 * Math.PI * freq * t) * 2.8) * 11000 * (1.0 - p);
+            double crunch = ((Math.random() - 0.5) * 18000) * Math.exp(-p * 5.0);
+            short val = (short) Math.max(-32000, Math.min(32000, powerDown + crunch));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftStartSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.85f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double p = (double) i / numSamples;
+            double sample;
+            if (p < 0.42) {
+                // Starter motor cranking 3 times before catching
+                double crankEnv = Math.max(0.0, Math.sin(2.0 * Math.PI * 7.5 * t));
+                double crank = Math.tanh(Math.sin(2.0 * Math.PI * (65.0 + crankEnv * 35.0) * t) * 3.0) * 10000;
+                double rattle = (Math.random() - 0.5) * 3500;
+                sample = (crank + rattle) * crankEnv;
+            } else {
+                // Diesel engine catches, revs up, then settles
+                double rp = (p - 0.42) / 0.58;
+                double engineFreq = (rp < 0.35) ? (70.0 + rp * 170.0) : (129.5 - (rp - 0.35) * 75.0);
+                double env = Math.min(1.0, rp * 8.0) * (1.0 - rp * 0.65);
+                double motor = Math.tanh(Math.sin(2.0 * Math.PI * engineFreq * t) * 3.2) * 11500;
+                double sub = Math.sin(2.0 * Math.PI * (engineFreq * 0.5) * t) * 6000;
+                sample = (motor + sub) * env;
+            }
+            short val = (short) Math.max(-32000, Math.min(32000, sample));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
     }
 
     private Sound generateDoorSlamSound() throws Exception {

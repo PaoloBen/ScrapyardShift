@@ -69,6 +69,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private float mouseX = -1, mouseY = -1;
     private int toastTimer = 180;
     private String lastSeenFeedback = "";
+    private final List<Rectangle> activeUiButtons = new ArrayList<>();
+    private final java.util.Map<StationType, Long> activeStationSfxIds = new java.util.EnumMap<>(StationType.class);
+    private final java.util.Map<StationType, Boolean> prevStationFinished = new java.util.EnumMap<>(StationType.class);
+    private final java.util.Map<StationType, Integer> prevStationHealth = new java.util.EnumMap<>(StationType.class);
+    private final java.util.Map<StationType, Boolean> prevStationBroken = new java.util.EnumMap<>(StationType.class);
+    private boolean prevForkliftBusy = false;
 
     private boolean chargingThrow = false;
     private float throwCharge = 0f;
@@ -457,7 +463,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void handleMouseDown(float mx, float my) {
-        playSfx(assets.sfxClick, 1.0f);
+        for (Rectangle uiBtn : activeUiButtons) {
+            if (uiBtn.contains(mx, my)) {
+                playSfx(assets.sfxClick, 1.0f);
+                break;
+            }
+        }
 
         if (screenState == ScreenState.MAIN_MENU) {
             if (btnMenuStart.contains(mx, my)) {
@@ -1042,26 +1053,31 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         camera.update();
         batch.setProjectionMatrix(camera.combined);
 
+        activeUiButtons.clear();
         batch.begin();
         switch (screenState) {
             case MAIN_MENU -> renderOvercookedMainMenu();
             case WORLD_MAP -> renderWorldMapScreen();
             case PAUSED -> {
                 renderFactoryStage();
+                activeUiButtons.clear();
                 renderPauseModal();
             }
             case RESTART_CONFIRM -> {
                 renderFactoryStage();
+                activeUiButtons.clear();
                 renderRestartConfirmModal();
             }
             case SHIFT_COMPLETE -> {
                 renderFactoryStage();
+                activeUiButtons.clear();
                 renderShiftCompleteModal();
             }
             case SAVE_SLOTS -> {
                 if (previousState == ScreenState.MAIN_MENU) renderOvercookedMainMenu();
                 else if (previousState == ScreenState.WORLD_MAP) renderWorldMapScreen();
                 else renderFactoryStage();
+                activeUiButtons.clear();
                 renderSaveSlotsModal();
             }
             case CUSTOMIZE -> renderCustomizeScreen();
@@ -1070,11 +1086,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 if (previousState == ScreenState.MAIN_MENU) renderOvercookedMainMenu();
                 else if (previousState == ScreenState.WORLD_MAP) renderWorldMapScreen();
                 else renderFactoryStage();
+                activeUiButtons.clear();
                 renderOptionsModal();
             }
             case PLAYING -> renderFactoryStage();
             case MINIGAME -> {
                 renderFactoryStage();
+                activeUiButtons.clear();
                 renderMinigameOverlay();
             }
         }
@@ -1089,8 +1107,72 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         batch.end();
     }
 
+    private void syncStationAudio() {
+        boolean gameplayActive = (screenState == ScreenState.PLAYING)
+                && !isGameplayPausedByTransition()
+                && !controller.isGameOver()
+                && !controller.isGameWon();
+
+        for (WorkStation ws : controller.getStations()) {
+            StationType type = ws.getType();
+            boolean finished = ws.isFinished();
+            int health = ws.getHealth();
+            boolean broken = ws.isBroken();
+
+            boolean wasFinished = prevStationFinished.getOrDefault(type, finished);
+            int prevHp = prevStationHealth.getOrDefault(type, health);
+            boolean wasBroken = prevStationBroken.getOrDefault(type, broken);
+
+            if (gameplayActive) {
+                if (finished && !wasFinished) {
+                    playSfx(assets.sfxMachineDone, 1.0f);
+                }
+                if (health < prevHp) {
+                    playSfx(assets.sfxMachineWrong, 1.0f);
+                }
+                if (broken && !wasBroken) {
+                    playSfx(assets.sfxMachineBreak, 1.0f);
+                }
+            }
+
+            prevStationFinished.put(type, finished);
+            prevStationHealth.put(type, health);
+            prevStationBroken.put(type, broken);
+
+            Sound snd = switch (type) {
+                case WASHER -> assets.sfxWasher;
+                case DISMANTLER -> assets.sfxDismantler;
+                case NEUTRALIZER -> assets.sfxNeutralizer;
+            };
+            if (snd == null) continue;
+
+            boolean running = gameplayActive && sfxVolume > 0.01f
+                    && ws.getStoredItem() != null && !finished && !broken;
+            Long activeId = activeStationSfxIds.get(type);
+
+            if (running) {
+                if (activeId == null) {
+                    activeStationSfxIds.put(type, snd.loop(sfxVolume * 0.55f));
+                } else {
+                    snd.setVolume(activeId, sfxVolume * 0.55f);
+                }
+            } else if (activeId != null) {
+                snd.stop(activeId);
+                activeStationSfxIds.remove(type);
+            }
+        }
+
+        // Trigger engine startup only when the sleeping forklift driver wakes up for a full bin
+        boolean fkBusy = controller.isForkliftBusy();
+        if (gameplayActive && fkBusy && !prevForkliftBusy) {
+            playSfx(assets.sfxForkliftStart, 1.0f);
+        }
+        prevForkliftBusy = fkBusy;
+    }
+
     private void updateGameLoop() {
         menuAnimTick += 0.16f;
+        syncStationAudio();
 
         // 1. Always tick Hydraulic Blast Door Transition FIRST so transitions from the World Map never freeze!
         if (doorTransitionActive) {
@@ -1486,9 +1568,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         drawArcadePanel(38, 38, 296, 444, new Color(0.96f, 0.95f, 0.92f, 1f), new Color(0.25f, 0.30f, 0.38f, 1f));
         drawArcadePanel(52, 48, 268, 115, new Color(0.14f, 0.24f, 0.36f, 1f), new Color(0.98f, 0.80f, 0.18f, 1f));
-        drawCenteredText(assets.fontLarge, "SCRAPYARD", 186, 76, new Color(0.98f, 0.80f, 0.18f, 1f));
-        drawCenteredText(assets.fontLarge, "SHIFT", 186, 112, Color.WHITE);
-        drawCenteredText(assets.fontSmall, "Manage 20 MRF Recycling Facilities!", 186, 144, Color.CYAN);
+        drawCenteredText(assets.fontLarge, "SCRAPYARD", 186, 88, new Color(0.98f, 0.80f, 0.18f, 1f));
+        drawCenteredText(assets.fontLarge, "SHIFT", 186, 124, Color.WHITE);
 
         String startOrContinue = controller.hasActiveRun() ? "CONTINUE" : "START";
         drawOvercookedMenuOption(btnMenuStart,     startOrContinue);
@@ -1500,6 +1581,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawOvercookedMenuOption(Rectangle rect, String label) {
+        activeUiButtons.add(rect);
         boolean hovered = rect.contains(mouseX, mouseY);
         Color bg = hovered ? new Color(0.98f, 0.56f, 0.12f, 1f) : new Color(0.88f, 0.86f, 0.82f, 1f);
         Color border = hovered ? Color.YELLOW : new Color(0.62f, 0.60f, 0.56f, 1f);
@@ -2381,6 +2463,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawArcadeButton(Rectangle rect, String label, Color bg) {
+        activeUiButtons.add(rect);
         boolean hovered = rect.contains(mouseX, mouseY);
         Color fill = hovered ? new Color(Math.min(1f, bg.r + 0.14f), Math.min(1f, bg.g + 0.14f), Math.min(1f, bg.b + 0.14f), bg.a) : bg;
         Color border = hovered ? Color.YELLOW : Color.WHITE;
