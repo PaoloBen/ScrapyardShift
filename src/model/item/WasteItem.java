@@ -17,6 +17,7 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
     private double vx;
     private double vy;
     private int airTimer;
+    private boolean playerThrown = false;
     private int spawnDropTimer = 16; // Drops from the overhead intake pipe onto the belt!
 
     protected WasteItem(String name, double startX, double startY, int lane) {
@@ -108,6 +109,21 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
         this.vx = vx;
         this.vy = vy;
         this.airTimer = 26; // Flies for 26 ticks (~0.45 sec)
+        this.playerThrown = true;
+    }
+
+    public void launchFromMachine(double vx, double vy) {
+        this.vx = vx;
+        this.vy = vy;
+        this.airTimer = 12; // Short spit-out toss that cannot trigger other machines
+        this.playerThrown = false;
+    }
+
+    public void stopProjectile() {
+        this.vx = 0;
+        this.vy = 0;
+        this.airTimer = 0;
+        this.playerThrown = false;
     }
 
     public boolean updateProjectile() {
@@ -117,13 +133,20 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
             this.vx *= 0.94;
             this.vy *= 0.94;
             this.airTimer--;
-            return airTimer == 0; // Returns true on the exact tick it lands
+            if (airTimer == 0) {
+                this.playerThrown = false;
+                return true; // Exact tick it lands
+            }
         }
         return false;
     }
 
     public boolean isAirborne() {
         return airTimer > 0;
+    }
+
+    public boolean isPlayerThrown() {
+        return airTimer > 0 && playerThrown;
     }
 
     private boolean personallyProcessed = false;

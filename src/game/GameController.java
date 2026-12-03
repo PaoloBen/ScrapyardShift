@@ -206,19 +206,22 @@ public class GameController {
                 double centerX = item.getX() + 23;
                 double centerY = item.getY() + 23;
 
-                boolean handledByStation = false;
-                for (WorkStation station : stations) {
-                    if (station.isEmpty() && Math.hypot((station.getX() + 42) - centerX, (station.getY() + 36) - centerY) <= 46) {
-                        if (tryLoadItemIntoStation(item, station)) {
-                            thrownIt.remove();
-                        } else {
-                            item.setPosition(station.getX() + 18, Math.min(430, station.getY() + 78));
+                if (item.isPlayerThrown()) {
+                    boolean handledByStation = false;
+                    for (WorkStation station : stations) {
+                        if (station.isEmpty() && Math.hypot((station.getX() + 42) - centerX, (station.getY() + 36) - centerY) <= 46) {
+                            if (tryLoadItemIntoStation(item, station)) {
+                                thrownIt.remove();
+                            } else {
+                                item.stopProjectile();
+                                item.setPosition(station.getX() + 18, Math.min(430, station.getY() + 78));
+                            }
+                            handledByStation = true;
+                            break;
                         }
-                        handledByStation = true;
-                        break;
                     }
+                    if (handledByStation) continue;
                 }
-                if (handledByStation) continue;
 
                 item.setPosition(
                         Math.max(18, Math.min(835, item.getX())),
@@ -258,7 +261,8 @@ public class GameController {
                     if (station.consumeWrongItemFinished()) {
                         WasteItem ejected = station.removeItem();
                         if (ejected != null) {
-                            ejected.setPosition(station.getX() + 18, Math.min(435, station.getY() + 78));
+                            ejected.setPosition(station.getX() + 18, Math.min(435, station.getY() + 72));
+                            ejected.launchFromMachine((Math.random() - 0.5) * 2.2, 2.8);
                             thrownItems.add(ejected);
                         }
                         player.applyPenalty(5);
@@ -668,11 +672,9 @@ public class GameController {
     public boolean canPlaceHeldItemDirectly(Player actor) {
         WasteItem held = actor.getHeldItem();
         if (held == null) return false;
-        double px = actor.getX();
-        double py = actor.getY();
-        StorageBay nearBay = getNearbyBay(px, py, 96);
+        StorageBay nearBay = getNearbyBay(actor, 96);
         if (nearBay != null && !nearBay.isBeingHauled()) return true;
-        WorkStation nearStation = getNearbyStation(px, py, 92);
+        WorkStation nearStation = getNearbyStation(actor, 92);
         return nearStation != null && nearStation.isEmpty() && !nearStation.isBroken();
     }
 
@@ -711,14 +713,14 @@ public class GameController {
         WasteItem held = actor.getHeldItem();
 
         if (held != null) {
-            StorageBay nearBay = getNearbyBay(px, py, 96);
+            StorageBay nearBay = getNearbyBay(actor, 96);
             if (nearBay != null && !nearBay.isBeingHauled()) {
                 handleRoute(held, nearBay);
                 actor.setHeldItem(null);
                 return;
             }
 
-            WorkStation nearStation = getNearbyStation(px, py, 92);
+            WorkStation nearStation = getNearbyStation(actor, 92);
             if (nearStation != null && nearStation.isEmpty()) {
                 if (tryLoadItemIntoStation(held, nearStation)) {
                     actor.setHeldItem(null);
@@ -734,8 +736,10 @@ public class GameController {
         double bestFloorDist = 95;
         for (WasteItem item : thrownItems) {
             if (!item.isAirborne()) {
-                double dist = Math.hypot((item.getX() + 23) - px, (item.getY() + 23) - py);
-                if (dist < bestFloorDist) {
+                double ix = item.getX() + 23;
+                double iy = item.getY() + 23;
+                double dist = Math.hypot(ix - px, iy - py);
+                if (dist < bestFloorDist && actor.isFacingTarget(ix, iy, 0.45)) {
                     bestFloorDist = dist;
                     closestFloor = item;
                 }
@@ -749,12 +753,12 @@ public class GameController {
             return;
         }
 
-        if (isNearForklift(px, py, 92) && hasAnyFullBin()) {
+        if (isNearForklift(actor, 92) && hasAnyFullBin()) {
             tryDispatchForklift();
             return;
         }
 
-        WorkStation nearStation = getNearbyStation(px, py, 92);
+        WorkStation nearStation = getNearbyStation(actor, 92);
         if (nearStation != null && nearStation.isFinished()) {
             WasteItem item = nearStation.removeItem();
             actor.setHeldItem(item);
@@ -766,8 +770,10 @@ public class GameController {
         WasteItem closestBelt = null;
         double bestBeltDist = 92;
         for (WasteItem item : beltItems) {
-            double dist = Math.hypot((item.getX() + 23) - px, (item.getY() + 23) - py);
-            if (dist < bestBeltDist) {
+            double ix = item.getX() + 23;
+            double iy = item.getY() + 23;
+            double dist = Math.hypot(ix - px, iy - py);
+            if (dist < bestBeltDist && actor.isFacingTarget(ix, iy, 0.45)) {
                 bestBeltDist = dist;
                 closestBelt = item;
             }
@@ -781,7 +787,7 @@ public class GameController {
             return;
         }
 
-        if (isNearForklift(px, py, 92)) {
+        if (isNearForklift(actor, 92)) {
             tryDispatchForklift();
         }
     }
@@ -829,6 +835,42 @@ public class GameController {
             lastFeedback = "OVERFLOW (-5%): Bin full! Wake up the Forklift driver to haul full bins!";
             mistakeLog.add(e.getMessage());
         }
+    }
+
+    public StorageBay getNearbyBay(Player actor, double maxDist) {
+        StorageBay best = null;
+        double bestDist = maxDist;
+        for (StorageBay bay : bays.values()) {
+            if (bay.isBeingHauled()) continue;
+            double bx = bay.getX() + 44;
+            double by = bay.getY() + 36;
+            double dist = Math.hypot(bx - actor.getX(), by - actor.getY());
+            if (dist < bestDist && actor.isFacingTarget(bx, by, 0.45)) {
+                bestDist = dist;
+                best = bay;
+            }
+        }
+        return best;
+    }
+
+    public WorkStation getNearbyStation(Player actor, double maxDist) {
+        WorkStation best = null;
+        double bestDist = maxDist;
+        for (WorkStation ws : stations) {
+            double sx = ws.getX() + 42;
+            double sy = ws.getY() + 36;
+            double dist = Math.hypot(sx - actor.getX(), sy - actor.getY());
+            if (dist < bestDist && actor.isFacingTarget(sx, sy, 0.45)) {
+                bestDist = dist;
+                best = ws;
+            }
+        }
+        return best;
+    }
+
+    public boolean isNearForklift(Player actor, double maxDist) {
+        return isNearForklift(actor.getX(), actor.getY(), maxDist)
+                && actor.isFacingTarget(forkliftX + 46, forkliftY + 36, 0.45);
     }
 
     public StorageBay getNearbyBay(double x, double y, double maxDist) {

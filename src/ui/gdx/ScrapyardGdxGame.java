@@ -41,10 +41,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     public static final int V_HEIGHT = 520;
 
     private enum ScreenState {
-        MAIN_MENU, MODE_SELECT, EXIT_CONFIRM, WORLD_MAP, PAUSED, RESTART_CONFIRM, SHIFT_COMPLETE,
+        INTRO_SPLASH, MAIN_MENU, MODE_SELECT, EXIT_CONFIRM, WORLD_MAP, PAUSED, RESTART_CONFIRM, SHIFT_COMPLETE,
         SAVE_SLOTS, CUSTOMIZE, PLAYING, SHOP, OPTIONS, CONTROLS, MINIGAME
     }
-    private ScreenState screenState = ScreenState.MAIN_MENU;
+    private ScreenState screenState = ScreenState.INTRO_SPLASH;
     private ScreenState previousState = ScreenState.MAIN_MENU;
 
     private OrthographicCamera camera;
@@ -58,6 +58,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private Sound activeBgmSound = null;
     private long activeBgmId = -1;
     private float activeBgmPitch = 1.0f;
+    // Live audio-reactive beat/treble state (synced to OpenAL hardware playback cursor)
+    private float bgmElapsedSec = 0f;
+    private float beatPulse = 0f;
+    private float highPulse = 0f;
+    private float prevRawBeat = 0f;
+    private int beatFlip = 0;
+    private float beatBorderAlpha = 0f;
     private float bgmVolume = 0.35f;
     private float sfxVolume = 0.65f;
     private boolean mouseAimEnabled = true;
@@ -90,6 +97,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private boolean customizeOnboardingNewSave = false;
     private boolean pendingNewSave = false;
     private int customizePlayerIdx = 0; // 0 = Player 1, 1 = Player 2
+    private int customizePreviewDirIdx = 0; // 0:DOWN, 1:RIGHT, 2:UP, 3:LEFT
+    private static final Direction[] PREVIEW_DIRS = { Direction.DOWN, Direction.RIGHT, Direction.UP, Direction.LEFT };
+    private boolean customizeExitConfirmOpen = false;
+    private boolean prevCustomizeExitConfirm = false;
+    private final OperatorCosmetics savedCosmeticsSnapshotP1 = new OperatorCosmetics();
+    private final OperatorCosmetics savedCosmeticsSnapshotP2 = new OperatorCosmetics();
     private ControlConfig.Action selectedBindAction = ControlConfig.Action.P1_UP;
     private boolean awaitingKeyRebind = false;
 
@@ -104,6 +117,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private ScreenState lastFullScreenState = null;
     private float uiAnimProgress = 1f;
     private float screenFadeAlpha = 0f;
+    private float introTimer = 0f;
+    private boolean introJumpSfxPlayed = false;
+    private boolean introChimeSfxPlayed = false;
+    private float introWhiteRevealAlpha = 0f;
+    private static final float INTRO_TOTAL_SEC = 3.15f;
     private float subModalAnimProgress = 1f;
     private float botHudAnimProgress = 1f;
     private boolean prevDeployPrompt = false;
@@ -255,6 +273,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         controller.applyStageLayout();
         initWorldMapNodes();
 
+        toggleBorderlessFullscreen();
         syncBackgroundMusic();
 
         Gdx.input.setInputProcessor(new InputAdapter() {
@@ -469,7 +488,24 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
     }
 
+    private void finishIntroSplash() {
+        screenState = ScreenState.MAIN_MENU;
+        previousState = ScreenState.MAIN_MENU;
+        uiAnimProgress = 1f;
+        screenFadeAlpha = 0f;
+        introWhiteRevealAlpha = 1.0f; // Smooth white dissolve into the live Main Menu
+        syncBackgroundMusic();
+    }
+
     private void syncBackgroundMusic() {
+        if (screenState == ScreenState.INTRO_SPLASH) {
+            if (activeBgmSound != null && activeBgmId != -1) {
+                activeBgmSound.stop(activeBgmId);
+                activeBgmSound = null;
+                activeBgmId = -1;
+            }
+            return;
+        }
         Sound desired;
         float desiredPitch = 1.0f;
 
@@ -499,6 +535,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
             activeBgmSound = desired;
             activeBgmPitch = desiredPitch;
+            bgmElapsedSec = 0f;
+            beatPulse = 0f;
+            highPulse = 0f;
+            prevRawBeat = 0f;
             if (activeBgmSound != null) {
                 activeBgmId = activeBgmSound.loop(bgmVolume);
                 activeBgmSound.setPitch(activeBgmId, activeBgmPitch);
@@ -525,17 +565,38 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         throwCharge[0] = throwCharge[1] = 0f;
     }
 
+    private void snapshotCustomizeState() {
+        customizeExitConfirmOpen = false;
+        savedCosmeticsSnapshotP1.copyFrom(controller.getPlayer().getCosmetics());
+        savedCosmeticsSnapshotP2.copyFrom(controller.getPlayer2().getCosmetics());
+    }
+
+    private void exitCustomizeWithoutSaving() {
+        controller.getPlayer().getCosmetics().copyFrom(savedCosmeticsSnapshotP1);
+        controller.getPlayer2().getCosmetics().copyFrom(savedCosmeticsSnapshotP2);
+        customizeExitConfirmOpen = false;
+        if (customizeOnboardingFlow) {
+            customizeOnboardingFlow = false;
+            screenState = ScreenState.MODE_SELECT;
+        } else {
+            screenState = previousState;
+        }
+        syncBackgroundMusic();
+    }
+
     private void enterAfterSaveSelection(boolean isNewSave) {
         if (isNewSave || !controller.isP1Customized()) {
             customizeOnboardingFlow = true;
             customizeOnboardingNewSave = isNewSave;
             customizePlayerIdx = 0;
+            snapshotCustomizeState();
             screenState = ScreenState.CUSTOMIZE;
             syncBackgroundMusic();
         } else if (controller.isCoopMode() && !controller.isP2Customized()) {
             customizeOnboardingFlow = true;
             customizeOnboardingNewSave = false;
             customizePlayerIdx = 1;
+            snapshotCustomizeState();
             screenState = ScreenState.CUSTOMIZE;
             syncBackgroundMusic();
         } else {
@@ -549,6 +610,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             if (customizePlayerIdx == 0) {
                 controller.setP1Customized(true);
                 SaveManager.save(controller);
+                savedCosmeticsSnapshotP1.copyFrom(controller.getPlayer().getCosmetics());
                 if (controller.isCoopMode() && !controller.isP2Customized()) {
                     customizePlayerIdx = 1;
                     playSfx(assets.sfxSuccess, 1.15f);
@@ -565,6 +627,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             if (customizePlayerIdx == 0) controller.setP1Customized(true);
             else controller.setP2Customized(true);
             SaveManager.save(controller);
+            snapshotCustomizeState();
+            playSfx(assets.sfxSuccess, 1.1f);
             screenState = previousState;
             syncBackgroundMusic();
         }
@@ -585,7 +649,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         chargingThrow[playerIdx] = false;
         Player p = (playerIdx == 0) ? controller.getPlayer() : controller.getPlayer2();
         if (p.getHeldItem() != null) {
-            boolean nearBin = controller.getNearbyBay(p.getX(), p.getY(), 96) != null;
+            boolean nearBin = controller.getNearbyBay(p, 96) != null;
             if (nearBin || throwHoldTimer[playerIdx] < THROW_HOLD_DELAY) {
                 controller.interact(p);
                 if (!nearBin) {
@@ -692,6 +756,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void handleMouseDown(float mx, float my) {
+        if (screenState == ScreenState.INTRO_SPLASH) {
+            if (introTimer > 0.35f) {
+                finishIntroSplash();
+            }
+            return;
+        }
         for (Rectangle uiBtn : activeUiButtons) {
             if (uiBtn.contains(mx, my)) {
                 playSfx(assets.sfxClick, 1.0f);
@@ -779,6 +849,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 customizeOnboardingFlow = false;
                 customizePlayerIdx = 0;
                 previousState = ScreenState.WORLD_MAP;
+                snapshotCustomizeState();
                 screenState = ScreenState.CUSTOMIZE;
                 syncBackgroundMusic();
                 return;
@@ -838,7 +909,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 previousState = ScreenState.SHIFT_COMPLETE;
                 screenState = ScreenState.SHOP;
             } else if (btnPostCustomize.contains(mx, my)) {
+                customizeOnboardingFlow = false;
+                customizePlayerIdx = 0;
                 previousState = ScreenState.SHIFT_COMPLETE;
+                snapshotCustomizeState();
                 screenState = ScreenState.CUSTOMIZE;
                 syncBackgroundMusic();
             } else if (btnPostSaves.contains(mx, my)) {
@@ -869,9 +943,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 previousState = ScreenState.PAUSED;
                 screenState = ScreenState.RESTART_CONFIRM;
             } else if (btnPauseMenu.contains(mx, my)) {
-                clearVictoryOverlayState();
-                screenState = ScreenState.MAIN_MENU;
-                syncBackgroundMusic();
+                resetAllThrowCharges();
+                openWorldMap(false);
             }
             return;
         }
@@ -1009,21 +1082,50 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         if (screenState == ScreenState.CUSTOMIZE) {
+            if (customizeExitConfirmOpen) {
+                Rectangle btnConfirmExit = new Rectangle(255, 285, 185, 44);
+                Rectangle btnCancelExit  = new Rectangle(460, 285, 185, 44);
+                if (btnConfirmExit.contains(mx, my)) {
+                    exitCustomizeWithoutSaving();
+                } else if (btnCancelExit.contains(mx, my)) {
+                    customizeExitConfirmOpen = false;
+                }
+                return;
+            }
             if (!customizeOnboardingFlow && controller.isCoopMode()) {
-                if (new Rectangle(420, 114, 165, 34).contains(mx, my)) { customizePlayerIdx = 0; return; }
-                if (new Rectangle(595, 114, 165, 34).contains(mx, my)) { customizePlayerIdx = 1; return; }
+                if (new Rectangle(354, 100, 214, 28).contains(mx, my)) { customizePlayerIdx = 0; return; }
+                if (new Rectangle(580, 100, 214, 28).contains(mx, my)) { customizePlayerIdx = 1; return; }
+            }
+            if (new Rectangle(116, 370, 48, 28).contains(mx, my)) {
+                customizePreviewDirIdx = (customizePreviewDirIdx + 3) % 4;
+                return;
+            }
+            if (new Rectangle(276, 370, 48, 28).contains(mx, my)) {
+                customizePreviewDirIdx = (customizePreviewDirIdx + 1) % 4;
+                return;
             }
             Player target = (customizePlayerIdx == 0) ? controller.getPlayer() : controller.getPlayer2();
             OperatorCosmetics cos = target.getCosmetics();
-            if (new Rectangle(420, 165, 340, 40).contains(mx, my)) cos.cycleHardhat();
-            else if (new Rectangle(420, 215, 340, 40).contains(mx, my)) cos.cycleSuit();
-            else if (new Rectangle(420, 265, 340, 40).contains(mx, my)) cos.cycleSkin();
-            else if (new Rectangle(420, 315, 340, 40).contains(mx, my)) cos.cycleVisor();
-            else if (new Rectangle(290, 425, 320, 46).contains(mx, my)) {
+
+            if (new Rectangle(354, 136, 214, 36).contains(mx, my))      cos.cycleBodyType();
+            else if (new Rectangle(580, 136, 214, 36).contains(mx, my)) cos.cycleSkin();
+            else if (new Rectangle(354, 178, 214, 36).contains(mx, my)) cos.cycleHairStyle();
+            else if (new Rectangle(580, 178, 214, 36).contains(mx, my)) cos.cycleHairColor();
+            else if (new Rectangle(354, 220, 214, 36).contains(mx, my)) cos.cycleEyeColor();
+            else if (new Rectangle(580, 220, 214, 36).contains(mx, my)) cos.cycleFaceFeature();
+            else if (new Rectangle(354, 262, 214, 36).contains(mx, my)) cos.cycleHatStyle();
+            else if (new Rectangle(580, 262, 214, 36).contains(mx, my)) cos.cycleHardhat();
+            else if (new Rectangle(354, 304, 214, 36).contains(mx, my)) cos.cycleSuitStyle();
+            else if (new Rectangle(580, 304, 214, 36).contains(mx, my)) cos.cycleSuit();
+            else if (new Rectangle(354, 346, 440, 36).contains(mx, my)) cos.cycleVisor();
+            else if (new Rectangle(104, 420, 232, 44).contains(mx, my)) {
+                cos.randomize();
+                playSfx(assets.sfxSuccess, 1.15f);
+            } else if (new Rectangle(354, 420, 268, 44).contains(mx, my)) {
                 finishCustomizeStep();
-                return;
+            } else if (new Rectangle(632, 420, 162, 44).contains(mx, my)) {
+                customizeExitConfirmOpen = true;
             }
-            SaveManager.save(controller);
             return;
         }
 
@@ -1114,6 +1216,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             customizeOnboardingFlow = false;
             customizePlayerIdx = 0;
             previousState = ScreenState.PLAYING;
+            snapshotCustomizeState();
             screenState = ScreenState.CUSTOMIZE;
             syncBackgroundMusic();
             return;
@@ -1187,6 +1290,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
+        if (screenState == ScreenState.INTRO_SPLASH) {
+            if (introTimer > 0.35f) {
+                finishIntroSplash();
+            }
+            return;
+        }
+
         // Capture ANY physical key when rebinding on the Visual Keyboard screen
         if (screenState == ScreenState.CONTROLS && awaitingKeyRebind) {
             if (keycode == Input.Keys.ESCAPE) {
@@ -1228,13 +1338,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 screenState = ScreenState.MAIN_MENU;
                 syncBackgroundMusic();
             } else if (screenState == ScreenState.CUSTOMIZE) {
-                if (customizeOnboardingFlow) {
-                    customizeOnboardingFlow = false;
-                    screenState = ScreenState.MODE_SELECT;
+                if (customizeExitConfirmOpen) {
+                    customizeExitConfirmOpen = false;
                 } else {
-                    screenState = previousState;
+                    customizeExitConfirmOpen = true;
                 }
-                syncBackgroundMusic();
             } else if (screenState == ScreenState.OPTIONS || screenState == ScreenState.SAVE_SLOTS
                     || screenState == ScreenState.SHOP || screenState == ScreenState.RESTART_CONFIRM) {
                 screenState = previousState;
@@ -1304,11 +1412,23 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         if (screenState == ScreenState.CUSTOMIZE) {
+            if (customizeExitConfirmOpen) return;
             Player target = (customizePlayerIdx == 0) ? controller.getPlayer() : controller.getPlayer2();
             OperatorCosmetics cos = target.getCosmetics();
-            if (keycode == Input.Keys.NUM_1) cos.cycleHardhat();
-            else if (keycode == Input.Keys.NUM_2) cos.cycleSuit();
-            else if (keycode == Input.Keys.NUM_3) cos.cycleSkin();
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                customizePreviewDirIdx = (customizePreviewDirIdx + 3) % 4;
+                playSfx(assets.sfxClick, 1.1f);
+                return;
+            } else if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                customizePreviewDirIdx = (customizePreviewDirIdx + 1) % 4;
+                playSfx(assets.sfxClick, 1.1f);
+                return;
+            } else if (keycode == Input.Keys.R) {
+                cos.randomize();
+                playSfx(assets.sfxSuccess, 1.15f);
+            } else if (keycode == Input.Keys.NUM_1) cos.cycleBodyType();
+            else if (keycode == Input.Keys.NUM_2) cos.cycleHairStyle();
+            else if (keycode == Input.Keys.NUM_3) cos.cycleHatStyle();
             else if (keycode == Input.Keys.NUM_4) cos.cycleVisor();
             else if (keycode == Input.Keys.TAB && !customizeOnboardingFlow && controller.isCoopMode()) {
                 customizePlayerIdx = 1 - customizePlayerIdx;
@@ -1316,7 +1436,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 finishCustomizeStep();
                 return;
             }
-            SaveManager.save(controller);
             return;
         }
 
@@ -1352,6 +1471,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 customizeOnboardingFlow = false;
                 customizePlayerIdx = 0;
                 previousState = ScreenState.PLAYING;
+                snapshotCustomizeState();
                 screenState = ScreenState.CUSTOMIZE;
                 syncBackgroundMusic();
                 return;
@@ -1379,11 +1499,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void triggerActionOrMinigame(int playerIdx) {
         Player p = (playerIdx == 0) ? controller.getPlayer() : controller.getPlayer2();
         if (p.getHeldItem() == null) {
-            for (WorkStation ws : controller.getStations()) {
-                if (ws.isNear(p.getX(), p.getY()) && ws.isBroken()) {
-                    launchMachineMinigame(ws);
-                    return;
-                }
+            WorkStation brokenWs = controller.getNearbyStation(p, 84);
+            if (brokenWs != null && brokenWs.isBroken()) {
+                launchMachineMinigame(brokenWs);
+                return;
             }
         }
 
@@ -1417,6 +1536,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         suppressHover = false;
         batch.begin();
         switch (screenState) {
+            case INTRO_SPLASH -> renderIntroSplash();
             case MAIN_MENU -> renderOvercookedMainMenu();
             case MODE_SELECT -> {
                 renderBackgroundForOverlay(previousState);
@@ -1488,6 +1608,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (screenFadeAlpha > 0.005f) {
             drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0.05f, 0.08f, 0.12f, screenFadeAlpha), Color.CLEAR);
+        }
+
+        if (introWhiteRevealAlpha > 0.005f) {
+            drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0.98f, 0.99f, 1.0f, introWhiteRevealAlpha), Color.CLEAR);
         }
 
         if (doorTransitionActive || (countdownTimer > 0f && screenState == ScreenState.PLAYING)) {
@@ -1596,7 +1720,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private boolean isFullScreenState(ScreenState s) {
-        return s == ScreenState.MAIN_MENU || s == ScreenState.WORLD_MAP
+        return s == ScreenState.INTRO_SPLASH || s == ScreenState.MAIN_MENU || s == ScreenState.WORLD_MAP
                 || s == ScreenState.CUSTOMIZE || s == ScreenState.SHOP || s == ScreenState.PLAYING;
     }
 
@@ -1619,7 +1743,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (screenState != lastRenderedState) {
             uiAnimProgress = 0f;
             if (isFullScreenState(screenState)) {
-                if (!doorTransitionActive && lastFullScreenState != null && screenState != lastFullScreenState) {
+                if (!doorTransitionActive && lastFullScreenState != null
+                        && lastFullScreenState != ScreenState.INTRO_SPLASH
+                        && screenState != lastFullScreenState) {
                     screenFadeAlpha = 0.82f;
                 }
                 lastFullScreenState = screenState;
@@ -1632,16 +1758,21 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (screenFadeAlpha > 0f) {
             screenFadeAlpha = Math.max(0f, screenFadeAlpha - dt * 4.4f); // ~0.19s smooth cross-fade
         }
+        if (introWhiteRevealAlpha > 0f) {
+            introWhiteRevealAlpha = Math.max(0f, introWhiteRevealAlpha - dt * 2.2f);
+        }
 
         boolean debriefOpen = (screenState == ScreenState.PLAYING) && (controller.isGameOver() || controller.isGameWon());
         if ((mapDeployPromptOpen && !prevDeployPrompt)
                 || (pendingConfirmAction != ConfirmAction.NONE && prevConfirmAction == ConfirmAction.NONE)
-                || (debriefOpen && !prevDebriefOpen)) {
+                || (debriefOpen && !prevDebriefOpen)
+                || (customizeExitConfirmOpen && !prevCustomizeExitConfirm)) {
             subModalAnimProgress = 0f;
         }
         prevDeployPrompt = mapDeployPromptOpen;
         prevConfirmAction = pendingConfirmAction;
         prevDebriefOpen = debriefOpen;
+        prevCustomizeExitConfirm = customizeExitConfirmOpen;
         if (subModalAnimProgress < 1f) {
             subModalAnimProgress = Math.min(1f, subModalAnimProgress + dt * 6.0f);
         }
@@ -1726,6 +1857,15 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private boolean handleGamepadUiNavigation() {
         if (doorTransitionActive) return false;
+        if (screenState == ScreenState.INTRO_SPLASH) {
+            if (introTimer > 0.35f && (controls.isPadUiConfirmJustPressed()
+                    || controls.isPadUiCancelJustPressed()
+                    || controls.isPadPauseJustPressed())) {
+                finishIntroSplash();
+                return true;
+            }
+            return false;
+        }
 
         // World Map: Left Stick walks between unlocked facility nodes while D-Pad controls HUD buttons
         if (screenState == ScreenState.WORLD_MAP && !mapIntroTourActive && mapUnlockAnimTo == -1 && !mapDeployPromptOpen) {
@@ -1927,6 +2067,23 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
+        if (screenState == ScreenState.INTRO_SPLASH) {
+            float dtIntro = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+            introTimer += dtIntro;
+            if (!introJumpSfxPlayed && introTimer >= 0.55f) {
+                introJumpSfxPlayed = true;
+                playSfx(assets.sfxIntroJump, 1.0f);
+            }
+            if (!introChimeSfxPlayed && introTimer >= 1.25f) {
+                introChimeSfxPlayed = true;
+                playSfx(assets.sfxIntroChime, 1.0f);
+            }
+            if (introTimer >= INTRO_TOTAL_SEC) {
+                finishIntroSplash();
+            }
+            return;
+        }
+
         // 1. Always tick Hydraulic Blast Door Transition FIRST so transitions from the World Map never freeze!
         if (doorTransitionActive) {
             if (doorClosing) {
@@ -2015,6 +2172,33 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         int speedStage = controller.getTimerSpeedStage();
         beltAnimOffset = (beltAnimOffset + 1 + speedStage) % 24;
         syncBackgroundMusic();
+
+        float dtBeat = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+        AudioBeatAnalyzer analyzer = assets.getBgmAnalyzer(activeBgmSound);
+        float rawBeat = 0f;
+        float rawHigh = 0f;
+        if (analyzer != null) {
+            float hwSec = AudioBeatAnalyzer.getActivePlaybackSeconds(activeBgmId);
+            if (hwSec >= 0f) {
+                bgmElapsedSec = hwSec;
+            } else {
+                bgmElapsedSec = (bgmElapsedSec + dtBeat * activeBgmPitch) % analyzer.getDurationSec();
+            }
+            rawBeat = analyzer.sampleBeat(bgmElapsedSec);
+            rawHigh = analyzer.sampleHigh(bgmElapsedSec);
+        }
+
+        // Track the pre-shaped kick-drum surge directly (crisp attack, zero double-flicker)
+        beatPulse = rawBeat;
+        highPulse = rawHigh;
+        if (rawBeat > 0.65f && prevRawBeat <= 0.65f) {
+            beatFlip++;
+        }
+        prevRawBeat = rawBeat;
+
+        float targetBorderAlpha = (speedStage >= 2 && !isGameplayPausedByTransition()
+                && !controller.isGameOver() && !controller.isGameWon()) ? 1f : 0f;
+        beatBorderAlpha += (targetBorderAlpha - beatBorderAlpha) * Math.min(1f, dtBeat * 8f);
 
         if (victoryCelebrationActive) {
             for (ConfettiPiece cp : confetti) {
@@ -2359,6 +2543,68 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
+    private void renderIntroSplash() {
+        // 1. Fade from Black (0.00s) -> Crisp SEGA White (0.55s)
+        float bgFade = Math.min(1f, introTimer / 0.55f);
+        drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0.97f * bgFade, 0.98f * bgFade, 1.0f * bgFade, 1f), Color.CLEAR);
+
+        // 2. Character pops up from underneath the screen (0.55s -> 1.25s) and lands with a quick bounce
+        if (introTimer >= 0.55f) {
+            float jumpT = Math.min(1f, (introTimer - 0.55f) / 0.70f);
+            float ease = 1f - (1f - jumpT) * (1f - jumpT);
+            float arc = (float) Math.sin(jumpT * Math.PI) * 95f;
+            float charY = 585f + (205f - 585f) * ease - arc;
+
+            // Small celebratory rebound hop right after landing
+            if (introTimer > 1.25f && introTimer < 1.50f) {
+                float hopT = (introTimer - 1.25f) / 0.25f;
+                charY -= (float) Math.sin(hopT * Math.PI) * 14f;
+            }
+
+            float handsLift = (jumpT < 1f) ? 2.5f : 0f;
+            float animTick = (jumpT < 1f) ? (menuAnimTick * 1.4f) : 0f;
+            drawPlayerAvatar(450f, charY, 2.45f, animTick, Direction.DOWN, handsLift);
+        }
+
+        // 3. Title Reveal + Glossy SEGA Sweep (1.25s+)
+        if (introTimer >= 1.25f) {
+            float titleT = Math.min(1f, (introTimer - 1.25f) / 0.22f);
+            float popScale = 3.05f + 0.35f * (1f - titleT);
+
+            assets.fontLarge.getData().setScale(popScale);
+            drawCenteredText(assets.fontLarge, "SCRAPYARD SHIFT", 453f, 328f, new Color(0.95f, 0.72f, 0.12f, titleT));
+            drawCenteredText(assets.fontLarge, "SCRAPYARD SHIFT", 450f, 325f, new Color(0.08f, 0.24f, 0.54f, titleT));
+            assets.fontLarge.getData().setScale(2.0f);
+
+            // Sweeping white light sheen across the logo (1.42s -> 2.15s)
+            if (introTimer >= 1.42f && introTimer <= 2.15f) {
+                float sweepP = (introTimer - 1.42f) / 0.73f;
+                float sheenX = 160f + sweepP * 580f;
+                drawBox(sheenX, 296f, 44f, 58f, new Color(1f, 1f, 1f, 0.58f), Color.CLEAR);
+            }
+
+            // Crisp accent bar + creator credit
+            float subT = Math.min(1f, Math.max(0f, (introTimer - 1.48f) / 0.30f));
+            if (subT > 0.01f) {
+                float barW = 240f * subT;
+                drawBox(450f - barW / 2f, 360f, barW, 3f, new Color(0.14f, 0.56f, 0.86f, subT), Color.CLEAR);
+                drawCenteredText(assets.fontMedium, "by benndevs", 450f, 384f, new Color(0.28f, 0.34f, 0.42f, subT));
+            }
+
+            // Bright impact flash right on landing (1.25s -> 1.72s)
+            float flashAlpha = Math.max(0f, 1f - (introTimer - 1.25f) / 0.47f);
+            if (flashAlpha > 0.01f) {
+                drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(1f, 1f, 1f, flashAlpha * 0.92f), Color.CLEAR);
+            }
+        }
+
+        // 4. Smooth Wash-Out to White Before Handing Off to Main Menu (2.75s -> 3.15s)
+        if (introTimer >= 2.75f) {
+            float outT = Math.min(1f, (introTimer - 2.75f) / (INTRO_TOTAL_SEC - 2.75f));
+            drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0.98f, 0.99f, 1.0f, outT), Color.CLEAR);
+        }
+    }
+
     private void renderOvercookedMainMenu() {
         drawTiledFloor();
 
@@ -2432,13 +2678,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void renderPauseModal() {
         drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0f, 0f, 0f, 0.72f), Color.CLEAR);
         drawArcadePanel(250, 85, 400, 345, new Color(0.10f, 0.15f, 0.22f, 0.98f), Color.CYAN);
-        drawCenteredText(assets.fontLarge, "FACILITY PAUSED", 450, 122, Color.YELLOW);
+        drawCenteredText(assets.fontLarge, "GAME PAUSED", 450, 122, Color.YELLOW);
 
         drawArcadeButton(btnPauseResume,  "RESUME",            new Color(0.18f, 0.78f, 0.42f, 1f));
         drawArcadeButton(btnPauseRestart, "RESTART",           new Color(0.88f, 0.52f, 0.12f, 1f));
         drawArcadeButton(btnPauseSaves,   "SAVES",             new Color(0.20f, 0.55f, 0.86f, 1f));
         drawArcadeButton(btnPauseOptions, "OPTIONS",           new Color(0.55f, 0.27f, 0.68f, 1f));
-        drawArcadeButton(btnPauseMenu,    "EXIT TO MAIN MENU", new Color(0.78f, 0.22f, 0.18f, 1f));
+        drawArcadeButton(btnPauseMenu,    "EXIT", new Color(0.78f, 0.22f, 0.18f, 1f));
     }
 
     private void renderSaveSlotsModal() {
@@ -2454,8 +2700,25 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             boolean isCurrent = (slot == SaveManager.getActiveSlot()) && exists;
             drawArcadePanel(105, rowY, 695, 50, isCurrent ? new Color(0.16f, 0.28f, 0.40f, 1f) : new Color(0.14f, 0.18f, 0.24f, 1f), isCurrent ? Color.CYAN : Color.GRAY);
 
-            assets.fontSmall.setColor(isCurrent ? Color.YELLOW : (exists ? Color.WHITE : Color.LIGHT_GRAY));
-            assets.fontSmall.draw(batch, SaveManager.getSlotSummary(slot), 122, V_HEIGHT - (rowY + 20));
+            String summary = SaveManager.getSlotSummary(slot);
+            int splitIdx = summary.indexOf("  |  ");
+            if (splitIdx != -1) {
+                String topLine = summary.substring(0, splitIdx);
+                String statsLine = summary.substring(splitIdx + 5);
+                assets.fontSmall.setColor(isCurrent ? Color.YELLOW : Color.WHITE);
+                assets.fontSmall.draw(batch, topLine, 122, V_HEIGHT - (rowY + 9));
+
+                glyphLayout.setText(assets.fontSmall, statsLine);
+                float maxStatsW = 380f;
+                float fitScale = (glyphLayout.width > maxStatsW) ? (maxStatsW / glyphLayout.width) : 1.0f;
+                assets.fontSmall.getData().setScale(fitScale);
+                assets.fontSmall.setColor(isCurrent ? new Color(1f, 0.95f, 0.65f, 1f) : Color.LIGHT_GRAY);
+                assets.fontSmall.draw(batch, statsLine, 122, V_HEIGHT - (rowY + 28));
+                assets.fontSmall.getData().setScale(1.0f);
+            } else {
+                assets.fontSmall.setColor(isCurrent ? Color.YELLOW : (exists ? Color.WHITE : Color.LIGHT_GRAY));
+                assets.fontSmall.draw(batch, summary, 122, V_HEIGHT - (rowY + 19));
+            }
 
             if (!exists) {
                 drawArcadeButton(new Rectangle(545, rowY + 6, 245, 38), "+ CREATE NEW SAVE", new Color(0.18f, 0.75f, 0.42f, 1f));
@@ -2628,37 +2891,89 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         beginUiPopTransform(uiAnimProgress);
         boolean isP2 = (customizePlayerIdx == 1);
         Color accent = isP2 ? Color.ORANGE : Color.CYAN;
-        drawArcadePanel(80, 42, 740, 440, new Color(0.1f, 0.15f, 0.22f, 0.96f), accent);
+        drawArcadePanel(80, 42, 740, 440, new Color(0.10f, 0.15f, 0.22f, 0.96f), accent);
 
         String title = controller.isCoopMode()
-                ? (isP2 ? "CUSTOMIZE PLAYER 2 (CO-OP)" : "CUSTOMIZE PLAYER 1 (MAIN)")
+                ? (isP2 ? "CUSTOMIZE PLAYER 2" : "CUSTOMIZE PLAYER 1")
                 : "CUSTOMIZE OPERATOR";
-        drawCenteredText(assets.fontLarge, title, 450, 82, isP2 ? Color.ORANGE : Color.YELLOW);
+        drawCenteredText(assets.fontLarge, title, 450, 76, isP2 ? Color.ORANGE : Color.YELLOW);
+
+        boolean prevCustSuppress = suppressHover;
+        if (customizeExitConfirmOpen) suppressHover = true;
 
         if (!customizeOnboardingFlow && controller.isCoopMode()) {
-            drawArcadeButton(new Rectangle(420, 114, 165, 34), "PLAYER 1",
+            drawArcadeButton(new Rectangle(354, 100, 214, 28), "PLAYER 1",
                     !isP2 ? new Color(0.16f, 0.65f, 0.82f, 1f) : new Color(0.22f, 0.26f, 0.32f, 1f));
-            drawArcadeButton(new Rectangle(595, 114, 165, 34), "PLAYER 2",
+            drawArcadeButton(new Rectangle(580, 100, 214, 28), "PLAYER 2",
                     isP2 ? new Color(0.88f, 0.50f, 0.12f, 1f) : new Color(0.22f, 0.26f, 0.32f, 1f));
         }
 
         Player target = isP2 ? controller.getPlayer2() : controller.getPlayer();
-        drawArcadePanel(125, 125, 240, 285, new Color(0.16f, 0.22f, 0.28f, 1f), accent);
-        drawPlayerAvatar(target, 245, 275, 2.25f, menuAnimTick, Direction.DOWN, 0f);
+        OperatorCosmetics cos = target.getCosmetics();
+
+        // Left Live Preview Stage + Turn Controls
+        drawArcadePanel(104, 100, 232, 308, new Color(0.14f, 0.20f, 0.27f, 1f), accent);
         if (controller.isCoopMode()) {
-            drawCenteredText(assets.fontMedium, isP2 ? "PLAYER 2" : "PLAYER 1", 245, 382, accent);
+            drawCenteredText(assets.fontMedium, isP2 ? "PLAYER 2" : "PLAYER 1", 220, 122, accent);
         }
+        Direction previewDir = PREVIEW_DIRS[customizePreviewDirIdx];
+        drawPlayerAvatar(target, 220, 260, 2.25f, menuAnimTick, previewDir, 0f);
+        drawArcadeButton(new Rectangle(116, 370, 48, 28), "<", new Color(0.22f, 0.30f, 0.40f, 1f));
+        drawCenteredText(assets.fontSmall, previewDir.name(), 220, 384, Color.LIGHT_GRAY);
+        drawArcadeButton(new Rectangle(276, 370, 48, 28), ">", new Color(0.22f, 0.30f, 0.40f, 1f));
 
-        drawArcadeButton(new Rectangle(420, 165, 340, 40), "[1] Cycle Hardhat Color", toGdxColor(target.getCosmetics().getHardhatColor()));
-        drawArcadeButton(new Rectangle(420, 215, 340, 40), "[2] Cycle Hazmat Suit", toGdxColor(target.getCosmetics().getSuitColor()));
-        drawArcadeButton(new Rectangle(420, 265, 340, 40), "[3] Cycle Skin Tone", new Color(0.4f, 0.45f, 0.5f, 1f));
-        drawArcadeButton(new Rectangle(420, 315, 340, 40), "[4] Visor: " + target.getCosmetics().getVisorStyle(), new Color(0.2f, 0.6f, 0.86f, 1f));
+        // 2-Column 11-Trait Customization Grid
+        drawCosmeticButton(new Rectangle(354, 136, 214, 36), "Body: " + cos.getBodyTypeLabel(), null);
+        drawCosmeticButton(new Rectangle(580, 136, 214, 36), "Skin Tone", toGdxColor(cos.getSkinColor()));
 
-        String confirmLabel = (customizeOnboardingFlow && !isP2 && controller.isCoopMode() && !controller.isP2Customized())
-                ? "NEXT: CUSTOMIZE PLAYER 2 >>"
-                : (customizeOnboardingFlow ? "CONTINUE TO WORLD MAP >>" : "CONFIRM & RETURN");
-        drawArcadeButton(new Rectangle(290, 425, 320, 46), confirmLabel, new Color(0.18f, 0.8f, 0.44f, 1f));
+        drawCosmeticButton(new Rectangle(354, 178, 214, 36), "Hair: " + cos.getHairStyleLabel(), null);
+        drawCosmeticButton(new Rectangle(580, 178, 214, 36), "Hair Color", toGdxColor(cos.getHairColor()));
+
+        drawCosmeticButton(new Rectangle(354, 220, 214, 36), "Eyes: " + cos.getEyeColorName(), toGdxColor(cos.getEyeColor()));
+        drawCosmeticButton(new Rectangle(580, 220, 214, 36), "Face: " + cos.getFaceFeatureLabel(), null);
+
+        drawCosmeticButton(new Rectangle(354, 262, 214, 36), "Hat: " + cos.getHatStyleLabel(), null);
+        drawCosmeticButton(new Rectangle(580, 262, 214, 36), "Hat Color", toGdxColor(cos.getHardhatColor()));
+
+        drawCosmeticButton(new Rectangle(354, 304, 214, 36), "Suit: " + cos.getSuitStyleLabel(), null);
+        drawCosmeticButton(new Rectangle(580, 304, 214, 36), "Suit Color", toGdxColor(cos.getSuitColor()));
+
+        drawCosmeticButton(new Rectangle(354, 346, 440, 36), "Eyewear: " + cos.getVisorStyle(), null);
+
+        drawArcadeButton(new Rectangle(104, 420, 232, 44), "RANDOMIZE", new Color(0.56f, 0.30f, 0.72f, 1f));
+        String saveLabel = (customizeOnboardingFlow && !isP2 && controller.isCoopMode() && !controller.isP2Customized())
+                ? "SAVE & NEXT (P2) >>"
+                : (customizeOnboardingFlow ? "SAVE & CONTINUE >>" : "SAVE");
+        drawArcadeButton(new Rectangle(354, 420, 268, 44), saveLabel, new Color(0.18f, 0.80f, 0.44f, 1f));
+        drawArcadeButton(new Rectangle(632, 420, 162, 44), "EXIT", new Color(0.78f, 0.24f, 0.20f, 1f));
         endUiPopTransform();
+
+        suppressHover = prevCustSuppress;
+        if (customizeExitConfirmOpen) {
+            activeUiButtons.clear();
+            beginUiPopTransform(subModalAnimProgress);
+            drawBox(0, 0, V_WIDTH, V_HEIGHT, new Color(0f, 0f, 0f, 0.76f), Color.CLEAR);
+            drawArcadePanel(200, 155, 500, 195, new Color(0.10f, 0.14f, 0.19f, 0.98f), Color.SCARLET);
+            drawCenteredText(assets.fontLarge, "EXIT WITHOUT SAVING?", 450, 198, Color.SCARLET);
+            drawCenteredText(assets.fontSmall, "Unsaved customization changes will be discarded.", 450, 242, Color.WHITE);
+
+            drawArcadeButton(new Rectangle(255, 285, 185, 44), "YES, EXIT", new Color(0.85f, 0.25f, 0.18f, 1f));
+            drawArcadeButton(new Rectangle(460, 285, 185, 44), "CANCEL", new Color(0.30f, 0.36f, 0.42f, 1f));
+            endUiPopTransform();
+        }
+    }
+
+    private void drawCosmeticButton(Rectangle rect, String label, Color swatch) {
+        activeUiButtons.add(rect);
+        boolean hovered = isHovered(rect);
+        Color fill = hovered ? new Color(0.22f, 0.32f, 0.44f, 1f) : new Color(0.14f, 0.20f, 0.28f, 1f);
+        drawArcadePanel(rect.x, rect.y, rect.width, rect.height, fill, hovered ? Color.YELLOW : new Color(0.55f, 0.72f, 0.85f, 1f));
+        if (swatch != null) {
+            drawBox(rect.x + 10f, rect.y + (rect.height - 20f) / 2f, 20f, 20f, swatch, Color.WHITE);
+            drawCenteredText(assets.fontSmall, label, rect.x + 18f + (rect.width - 18f) / 2f, rect.y + rect.height / 2f, Color.WHITE);
+        } else {
+            drawCenteredText(assets.fontSmall, label, rect.x + rect.width / 2f, rect.y + rect.height / 2f, Color.WHITE);
+        }
     }
 
     // Icon-Based Upgrade Shop with Separate Balance Indicator & CleanerBot Model at the Bottom!
@@ -2794,6 +3109,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         boolean prevStageSuppress = suppressHover;
         if (debriefShowing) suppressHover = true;
 
+        drawRhythmicSpeedBorder();
         drawOvercookedMinimalistHud();
 
         if (mobileHudEnabled) {
@@ -2809,7 +3125,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void renderActivePlayer(Player p, int idx, float celebJump) {
-        boolean nearBin = controller.getNearbyBay(p.getX(), p.getY(), 96) != null;
+        boolean nearBin = controller.getNearbyBay(p, 96) != null;
         boolean activeThrowCharge = chargingThrow[idx] && !nearBin && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
         if (p.getHeldItem() != null) {
             int maxDist = activeThrowCharge ? (int) (75 + throwCharge[idx] * 95) : 85;
@@ -2848,6 +3164,101 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             batch.draw(assets.whitePixel, barX + 1, V_HEIGHT - barY - 7, 54 * throwCharge[idx], 6);
             batch.setColor(Color.WHITE);
         }
+    }
+
+    private void drawRhythmicSpeedBorder() {
+        int speedSt = controller.getTimerSpeedStage();
+        if (screenState != ScreenState.PLAYING || speedSt < 2 || beatBorderAlpha <= 0.01f) return;
+
+        // Live low-end beat punch + high-end shimmer directly from the audio track
+        float pulse = Math.min(1f, beatPulse);
+        float treble = Math.min(1f, highPulse);
+        int beatIdx = beatFlip;
+
+        // x1: none | x2: HUD accent color | x3: Orange | x4: Red (+ Fever Gold peak)
+        Color base = (speedSt >= 4) ? Color.RED
+                : (speedSt == 3 ? Color.ORANGE : getStageAccentColor());
+        float alphaScale = beatBorderAlpha;
+
+        // 1. Soft inward rhythmic glow along all 4 screen edges
+        int glowSteps = (speedSt >= 4) ? 5 : (speedSt == 3 ? 4 : 3);
+        float maxGlowDepth = ((speedSt >= 4) ? 24f : (speedSt == 3 ? 17f : 11f)) * (0.55f + 0.45f * pulse);
+        float maxGlowAlpha = ((speedSt >= 4) ? 0.24f : (speedSt == 3 ? 0.17f : 0.12f)) * (0.35f + 0.65f * pulse) * alphaScale;
+        for (int i = 0; i < glowSteps; i++) {
+            float t = (float) i / glowSteps;
+            float inset = t * maxGlowDepth;
+            float strip = (maxGlowDepth / glowSteps) + 1f;
+            float a = maxGlowAlpha * (1f - t);
+            batch.setColor(base.r, base.g, base.b, a);
+            batch.draw(assets.whitePixel, inset, V_HEIGHT - inset - strip, V_WIDTH - inset * 2f, strip); // Top
+            batch.draw(assets.whitePixel, inset, inset, V_WIDTH - inset * 2f, strip);                    // Bottom
+            batch.draw(assets.whitePixel, inset, inset, strip, V_HEIGHT - inset * 2f);                   // Left
+            batch.draw(assets.whitePixel, V_WIDTH - inset - strip, inset, strip, V_HEIGHT - inset * 2f); // Right
+        }
+
+        // 2. Crisp pumping outer beat frame (sits cleanly outside the 10px HUD margin)
+        float thick = ((speedSt >= 4) ? 4.0f : (speedSt == 3 ? 3.0f : 2.2f))
+                + ((speedSt >= 4) ? 4.8f : (speedSt == 3 ? 3.8f : 2.8f)) * pulse;
+        float frameAlpha = (0.48f + 0.52f * pulse) * alphaScale;
+        batch.setColor(base.r, base.g, base.b, frameAlpha);
+        batch.draw(assets.whitePixel, 0, V_HEIGHT - thick, V_WIDTH, thick); // Top
+        batch.draw(assets.whitePixel, 0, 0, V_WIDTH, thick);                // Bottom
+        batch.draw(assets.whitePixel, 0, 0, thick, V_HEIGHT);               // Left
+        batch.draw(assets.whitePixel, V_WIDTH - thick, 0, thick, V_HEIGHT); // Right
+
+        // 3. Hot inner flash line strictly synced to kick-drum surges (Fever Gold tint on x4)
+        float flashAlpha = pulse * 0.85f * alphaScale;
+        if (flashAlpha > 0.04f) {
+            float fr = (speedSt >= 4) ? 1.0f : Math.min(1f, base.r + 0.45f);
+            float fg = (speedSt >= 4) ? (0.85f * pulse + 0.15f) : Math.min(1f, base.g + 0.45f);
+            float fb = (speedSt >= 4) ? (0.25f * pulse) : Math.min(1f, base.b + 0.45f);
+            batch.setColor(fr, fg, fb, flashAlpha);
+            float f = 1.6f;
+            batch.draw(assets.whitePixel, thick, V_HEIGHT - thick - f, V_WIDTH - thick * 2f, f);
+            batch.draw(assets.whitePixel, thick, thick, V_WIDTH - thick * 2f, f);
+            batch.draw(assets.whitePixel, thick, thick, f, V_HEIGHT - thick * 2f);
+            batch.draw(assets.whitePixel, V_WIDTH - thick - f, thick, f, V_HEIGHT - thick * 2f);
+        }
+
+        // 4. Patapon-style pulsing corner L-brackets (alternating pop on beat)
+        float cLen = ((speedSt >= 4) ? 26f : (speedSt == 3 ? 22f : 18f)) + 10f * pulse;
+        float cThk = 2.5f + 2.0f * pulse;
+        float cPad = 3f + (1f - pulse) * 3f;
+        float cr = (speedSt >= 4 && beatIdx % 2 == 0) ? 1.0f : Math.min(1f, base.r + 0.35f);
+        float cg = (speedSt >= 4 && beatIdx % 2 == 0) ? 0.88f : Math.min(1f, base.g + 0.35f);
+        float cb = (speedSt >= 4 && beatIdx % 2 == 0) ? 0.20f : Math.min(1f, base.b + 0.35f);
+        batch.setColor(cr, cg, cb, (0.55f + 0.45f * pulse) * alphaScale);
+
+        // Top-Left, Top-Right, Bottom-Left, Bottom-Right brackets
+        batch.draw(assets.whitePixel, cPad, V_HEIGHT - cPad - cThk, cLen, cThk);
+        batch.draw(assets.whitePixel, cPad, V_HEIGHT - cPad - cLen, cThk, cLen);
+
+        batch.draw(assets.whitePixel, V_WIDTH - cPad - cLen, V_HEIGHT - cPad - cThk, cLen, cThk);
+        batch.draw(assets.whitePixel, V_WIDTH - cPad - cThk, V_HEIGHT - cPad - cLen, cThk, cLen);
+
+        batch.draw(assets.whitePixel, cPad, cPad, cLen, cThk);
+        batch.draw(assets.whitePixel, cPad, cPad, cThk, cLen);
+
+        batch.draw(assets.whitePixel, V_WIDTH - cPad - cLen, cPad, cLen, cThk);
+        batch.draw(assets.whitePixel, V_WIDTH - cPad - cThk, cPad, cThk, cLen);
+
+        // 5. Mid-edge rhythm ticks at x3 & x4 (pump inward on every beat)
+        if (speedSt >= 3) {
+            float tickH = 22f + 18f * pulse;
+            float tickW = (speedSt >= 4 ? 5f : 3.5f) + 3.5f * pulse;
+            float midY = (V_HEIGHT - tickH) / 2f;
+            batch.setColor(cr, cg, cb, (0.45f + 0.55f * pulse) * alphaScale);
+            batch.draw(assets.whitePixel, thick, midY, tickW, tickH);
+            batch.draw(assets.whitePixel, V_WIDTH - thick - tickW, midY, tickW, tickH);
+
+            if (speedSt >= 4) {
+                float topTickW = 36f + 24f * pulse;
+                float midX = (V_WIDTH - topTickW) / 2f;
+                batch.draw(assets.whitePixel, midX, thick, topTickW, tickW * 0.75f);
+                batch.draw(assets.whitePixel, midX, V_HEIGHT - thick - tickW * 0.75f, topTickW, tickW * 0.75f);
+            }
+        }
+        batch.setColor(Color.WHITE);
     }
 
     private void drawOvercookedMinimalistHud() {
@@ -3120,11 +3531,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawWorkStationsAndForklift() {
-        double px = controller.getPlayer().getX();
-        double py = controller.getPlayer().getY();
-        WorkStation nearestWs1 = controller.getNearbyStation(px, py, 92);
+        WorkStation nearestWs1 = controller.getNearbyStation(controller.getPlayer(), 92);
         WorkStation nearestWs2 = controller.isCoopMode()
-                ? controller.getNearbyStation(controller.getPlayer2().getX(), controller.getPlayer2().getY(), 92)
+                ? controller.getNearbyStation(controller.getPlayer2(), 92)
                 : null;
 
         for (WorkStation ws : controller.getStations()) {
@@ -3187,8 +3596,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         float fx = controller.getForkliftX() - 18;
         float fy = controller.getForkliftY() - 24;
         boolean busy = controller.isForkliftBusy();
-        boolean nearFk = controller.isNearForklift(px, py, 96)
-                || (controller.isCoopMode() && controller.isNearForklift(controller.getPlayer2().getX(), controller.getPlayer2().getY(), 96));
+        boolean nearFk = controller.isNearForklift(controller.getPlayer(), 96)
+                || (controller.isCoopMode() && controller.isNearForklift(controller.getPlayer2(), 96));
         if (!busy && nearFk) {
             drawBox(fx + 4, fy + 6, 130, 92, new Color(1f, 0.85f, 0.1f, 0.35f), Color.GOLD);
         }
@@ -3257,9 +3666,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawBays() {
-        StorageBay nearest1 = controller.getNearbyBay(controller.getPlayer().getX(), controller.getPlayer().getY(), 96);
+        StorageBay nearest1 = controller.getNearbyBay(controller.getPlayer(), 96);
         StorageBay nearest2 = controller.isCoopMode()
-                ? controller.getNearbyBay(controller.getPlayer2().getX(), controller.getPlayer2().getY(), 96)
+                ? controller.getNearbyBay(controller.getPlayer2(), 96)
                 : null;
         for (StorageBay bay : controller.getBays()) {
             if (bay.isBeingHauled()) continue;
@@ -3309,17 +3718,16 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawProximityIndicators() {
-        double px = controller.getPlayer().getX();
-        double py = controller.getPlayer().getY();
+        Player p1 = controller.getPlayer();
 
-        StorageBay nearBay = controller.getNearbyBay(px, py, 96);
+        StorageBay nearBay = controller.getNearbyBay(p1, 96);
         if (nearBay != null) {
             String tag = nearBay.getType().name() + " BIN (" + nearBay.getFillLevel() + "/" + nearBay.getCapacity() + ") [Tap: Drop Off]";
             drawFloatingIndicatorBadge(nearBay.getX() + 44f, nearBay.getY() - 16f, tag, Color.GREEN);
             return;
         }
 
-        WorkStation nearWs = controller.getNearbyStation(px, py, 92);
+        WorkStation nearWs = controller.getNearbyStation(p1, 92);
         if (nearWs != null) {
             String action = nearWs.isBroken()
                     ? "[SPACE/Click: Repair Minigame!]"
@@ -3330,7 +3738,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
-        if (!controller.isForkliftBusy() && controller.isNearForklift(px, py, 92)) {
+        if (!controller.isForkliftBusy() && controller.isNearForklift(p1, 92)) {
             boolean ready = controller.hasAnyFullBin();
             String msg = ready
                     ? "[SPACE: Wake Up & Haul Bins!]"
@@ -3402,61 +3810,517 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void drawPlayerAvatar(Player p, float px, float py, float scale, float cycleTick, Direction renderFacing, float jumpHeight) {
         OperatorCosmetics cos = p.getCosmetics();
+        boolean female = cos.isFemale();
+        int hairStyle = cos.getHairStyleIndex();
+        int hatStyle = cos.getHatStyleIndex();
+        int suitStyle = cos.getSuitStyleIndex();
+        boolean wearingFullHat = (hatStyle <= 3); // Hardhat, Cap, Beanie, Bucket cover top crown
+        boolean sideView = (renderFacing == Direction.LEFT || renderFacing == Direction.RIGHT);
+        boolean facingRight = (renderFacing == Direction.RIGHT);
+        float faceDirX = renderFacing.getDx();
+
+        Color skin = toGdxColor(cos.getSkinColor());
+        Color skinShade = new Color(skin.r * 0.80f, skin.g * 0.78f, skin.b * 0.78f, 1f);
+        Color suit = toGdxColor(cos.getSuitColor());
+        Color suitDark = new Color(suit.r * 0.72f, suit.g * 0.72f, suit.b * 0.72f, 1f);
+        Color suitLight = new Color(Math.min(1f, suit.r + 0.16f), Math.min(1f, suit.g + 0.16f), Math.min(1f, suit.b + 0.16f), 1f);
+        Color hair = toGdxColor(cos.getHairColor());
+        Color hairDark = new Color(hair.r * 0.72f, hair.g * 0.72f, hair.b * 0.72f, 1f);
+        Color eyeCol = toGdxColor(cos.getEyeColor());
 
         boolean activelyWalking = (cycleTick > 0.01f);
         float idleBreath = (float) (Math.sin(p.getIdleCycle() + menuAnimTick * 0.4f) * 1.8f * scale);
         float bob = activelyWalking
                 ? (float) (Math.abs(Math.sin(cycleTick)) * 3.0f * scale) - jumpHeight
                 : idleBreath - jumpHeight;
-
         float legSwing = activelyWalking ? (float) (Math.sin(cycleTick) * 4.0f * scale) : 0f;
+        float hairSway = (float) (Math.sin(cycleTick * 0.7f + menuAnimTick * 0.35f) * 1.4f * scale);
 
-        drawBox(px - 18 * scale, py + 15 * scale, 36 * scale, 8 * scale, new Color(0f, 0f, 0f, 0.45f), Color.CLEAR);
+        float headW = 26 * scale;
+        float headHalf = headW / 2f;
+        float headLeft = px - headHalf;
 
+        // 1. Ground Shadow & Dash Aura
+        drawBox(px - 17 * scale, py + 15 * scale, 34 * scale, 8 * scale, new Color(0f, 0f, 0f, 0.45f), Color.CLEAR);
         if (p.isDashing() && renderFacing == p.getFacing()) {
-            drawBox(px - 24 * scale, py - 30 * scale + bob, 48 * scale, 52 * scale, new Color(0f, 1f, 1f, 0.3f), Color.CYAN);
+            drawBox(px - 24 * scale, py - 32 * scale + bob, 48 * scale, 54 * scale, new Color(0f, 1f, 1f, 0.28f), Color.CYAN);
         }
 
-        drawBox(px - 13 * scale, py + 12 * scale + legSwing - jumpHeight * 0.5f, 10 * scale, 7 * scale, Color.DARK_GRAY, Color.BLACK);
-        drawBox(px + 3 * scale, py + 12 * scale - legSwing - jumpHeight * 0.5f, 10 * scale, 7 * scale, Color.DARK_GRAY, Color.BLACK);
-
-        float w = 36 * scale;
-        float h = 24 * scale;
-        drawBox(px - w / 2, py - 8 * scale + bob, w, h, toGdxColor(cos.getSuitColor()), Color.BLACK);
-        Color stripeColor = new Color(0.95f, 0.77f, 0.06f, 1f);
-        drawBox(px - 12 * scale, py - 8 * scale + bob, 5 * scale, h, stripeColor, Color.BLACK);
-        drawBox(px + 7 * scale, py - 8 * scale + bob, 5 * scale, h, stripeColor, Color.BLACK);
-
-        float handX = renderFacing.getDx() * 12 * scale;
-        float handY = (jumpHeight > 1f) ? -14 * scale : (renderFacing.getDy() * 8 * scale);
-        Color skin = toGdxColor(cos.getSkinColor());
-        drawBox(px - 18 * scale + handX, py - 2 * scale + handY + bob - legSwing * 0.5f, 9 * scale, 9 * scale, skin, Color.BLACK);
-        drawBox(px + 9 * scale + handX, py - 2 * scale + handY + bob + legSwing * 0.5f, 9 * scale, 9 * scale, skin, Color.BLACK);
-
-        drawBox(px - 14 * scale, py - 24 * scale + bob, 28 * scale, 22 * scale, skin, Color.BLACK);
-
-        Color hat = toGdxColor(cos.getHardhatColor());
-        drawBox(px - 15 * scale, py - 33 * scale + bob, 30 * scale, 10 * scale, hat, Color.BLACK);
-        drawBox(px - 18 * scale, py - 24 * scale + bob, 36 * scale, 4 * scale, hat, Color.BLACK);
-
-        if (renderFacing != Direction.UP) {
-            float eyeOffsetX = renderFacing.getDx() * 4.0f * scale;
-            float eyeOffsetY = renderFacing.getDy() * 1.5f * scale;
-            int vIdx = cos.getVisorIndex();
-            if (vIdx == 3) {
-                drawBox(px - 8 * scale + eyeOffsetX, py - 16 * scale + eyeOffsetY + bob, 5 * scale, 5 * scale, Color.WHITE, Color.BLACK);
-                drawBox(px + 3 * scale + eyeOffsetX, py - 16 * scale + eyeOffsetY + bob, 5 * scale, 5 * scale, Color.WHITE, Color.BLACK);
-                drawBox(px - 5.5f * scale + eyeOffsetX, py - 15 * scale + eyeOffsetY + bob, 2.5f * scale, 3 * scale, Color.BLACK, Color.BLACK);
-                drawBox(px + 3.0f * scale + eyeOffsetX, py - 15 * scale + eyeOffsetY + bob, 2.5f * scale, 3 * scale, Color.BLACK, Color.BLACK);
+        // 2. Back Hair Layer (Long / Ponytail behind body)
+        if (hairStyle == 4 && renderFacing != Direction.UP) { // Long Flowing
+            float longTop = wearingFullHat ? (py - 20.5f * scale) : (py - 28.5f * scale);
+            float longBottom = py + 9.5f * scale;
+            if (!sideView) {
+                drawBox(px - 15.5f * scale + hairSway * 0.25f, longTop + bob, 31 * scale, longBottom - longTop, hairDark, Color.BLACK);
             } else {
-                Color visorColor = switch (vIdx) {
-                    case 0 -> Color.SKY;
-                    case 1 -> Color.CYAN;
-                    default -> Color.BLACK;
-                };
-                drawBox(px - 10 * scale + eyeOffsetX, py - 16 * scale + eyeOffsetY + bob, 20 * scale, 6 * scale, visorColor, Color.WHITE);
+                float upperBackX = facingRight ? (px - 15.5f * scale) : (px - 2.0f * scale);
+                float lowerBackX = facingRight ? (px - 17.0f * scale) : (px - 2.0f * scale);
+                float splitY = py - 18.0f * scale;
+                if (longTop < splitY) {
+                    drawBox(upperBackX, longTop + bob, 17.5f * scale, (splitY - longTop) + 2.0f * scale, hairDark, Color.BLACK);
+                }
+                drawBox(lowerBackX + hairSway * 0.35f, Math.max(longTop, splitY) + bob,
+                        19.0f * scale, longBottom - Math.max(longTop, splitY), hairDark, Color.BLACK);
+            }
+        } else if (hairStyle == 3 && renderFacing != Direction.UP) { // Ponytail behind head
+            float ptX = (renderFacing == Direction.LEFT) ? (px + 10 * scale)
+                    : (facingRight ? (px - 18.5f * scale) : (px + 8.5f * scale));
+            drawBox(ptX + hairSway * 0.6f, py - 20 * scale + bob, 8.5f * scale, 15.5f * scale, hairDark, Color.BLACK);
+            if (sideView) {
+                float tieX = (renderFacing == Direction.LEFT) ? (px + 9.5f * scale) : (px - 13.5f * scale);
+                drawBox(tieX, py - 19 * scale + bob, 4 * scale, 5 * scale, Color.RED, Color.BLACK);
             }
         }
+
+        // 3. Boots / Legs
+        float bootW = female ? 8.5f * scale : 9.5f * scale;
+        float bootSpread = female ? 10.5f * scale : 11.5f * scale;
+        drawBox(px - bootSpread, py + 12 * scale + legSwing - jumpHeight * 0.5f, bootW, 7 * scale, Color.DARK_GRAY, Color.BLACK);
+        drawBox(px + bootSpread - bootW, py + 12 * scale - legSwing - jumpHeight * 0.5f, bootW, 7 * scale, Color.DARK_GRAY, Color.BLACK);
+
+        // 4. Creaseless Two-Pass Body Silhouette + 6 Outfit Variations
+        // Pass 1: Continuous outer black outline (zero internal horizontal crease lines)
+        // Pass 2: Solid inner torso fill + outfit-specific details
+        Color baseFill = (suitStyle == 2) ? new Color(0.18f, 0.21f, 0.25f, 1f) : suit; // Safety Vest wears dark shirt underneath
+        Color lowerFill = (suitStyle == 5) ? new Color(0.19f, 0.24f, 0.32f, 1f)       // T-Shirt wears dark denim/work pants
+                : (suitStyle == 2 ? new Color(0.14f, 0.16f, 0.20f, 1f) : suitDark);
+
+        if (female) {
+            // Pass 1: Outer Silhouette Outline
+            drawBox(px - 13 * scale - 1, py - 7 * scale + bob - 1, 26 * scale + 2, 10 * scale + 2, Color.BLACK, Color.CLEAR);
+            drawBox(px - 11.5f * scale - 1, py + 2 * scale + bob - 1, 23 * scale + 2, 6 * scale + 2, Color.BLACK, Color.CLEAR);
+            drawBox(px - 13.5f * scale - 1, py + 7 * scale + bob - 1, 27 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
+            // Pass 2: Seamless Inner Fill
+            drawBox(px - 13 * scale, py - 7 * scale + bob, 26 * scale, 10 * scale, baseFill, Color.CLEAR);
+            drawBox(px - 11.5f * scale, py + 2 * scale + bob, 23 * scale, 6 * scale, baseFill, Color.CLEAR);
+            drawBox(px - 13.5f * scale, py + 7 * scale + bob, 27 * scale, 8 * scale, (suitStyle == 5 ? lowerFill : baseFill), Color.CLEAR);
+            if (suitStyle != 5) {
+                drawBox(px - 13.5f * scale, py + 12 * scale + bob, 27 * scale, 3 * scale, lowerFill, Color.CLEAR);
+            }
+        } else {
+            // Pass 1: Clean Male V-Taper Outer Outline (Broad shoulders -> smooth taper -> trim waist)
+            drawBox(px - 16.5f * scale - 1, py - 8 * scale + bob - 1, 33 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
+            drawBox(px - 14.5f * scale - 1, py - 1 * scale + bob - 1, 29 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
+            drawBox(px - 12.5f * scale - 1, py + 6 * scale + bob - 1, 25 * scale + 2, 9 * scale + 2, Color.BLACK, Color.CLEAR);
+            // Pass 2: Seamless Inner Fill (zero horizontal creases!)
+            drawBox(px - 16.5f * scale, py - 8 * scale + bob, 33 * scale, 8 * scale, baseFill, Color.CLEAR);
+            drawBox(px - 14.5f * scale, py - 1 * scale + bob, 29 * scale, 8 * scale, baseFill, Color.CLEAR);
+            drawBox(px - 12.5f * scale, py + 6 * scale + bob, 25 * scale, 9 * scale, (suitStyle == 5 ? lowerFill : baseFill), Color.CLEAR);
+            if (suitStyle != 5) {
+                drawBox(px - 12.5f * scale, py + 11.5f * scale + bob, 25 * scale, 3.5f * scale, lowerFill, Color.CLEAR);
+            }
+        }
+
+        // Outfit-Specific Details (0:Overalls, 1:Work Jacket, 2:Safety Vest, 3:Hoodie, 4:Lab Coat, 5:T-Shirt)
+        float waistW = female ? 23 * scale : 25 * scale;
+        float waistLeft = px - waistW / 2f;
+        float detailShift = faceDirX * (female ? 3.8f : 4.5f) * scale;
+        boolean showFrontDetails = (renderFacing != Direction.UP);
+
+        switch (suitStyle) {
+            case 0 -> { // Overalls (Hi-Vis Straps + Belt + Directional Buckle)
+                Color stripeCol = new Color(0.95f, 0.77f, 0.06f, 1f);
+                float strapOff = female ? 8.5f * scale : 10.0f * scale;
+                float strapW = female ? 3.8f * scale : 4.2f * scale;
+                float strapH = female ? 15.5f * scale : 21.5f * scale;
+                float strapY = female ? (py - 7 * scale) : (py - 8 * scale);
+                drawBox(px - strapOff, strapY + bob, strapW, strapH, stripeCol, Color.BLACK);
+                drawBox(px + strapOff - strapW, strapY + bob, strapW, strapH, stripeCol, Color.BLACK);
+                float beltY = female ? (py + 5 * scale) : (py + 6.5f * scale);
+                drawBox(waistLeft, beltY + bob, waistW, 3.2f * scale, Color.DARK_GRAY, Color.BLACK);
+                if (showFrontDetails) {
+                    drawBox(px - 2.6f * scale + detailShift, beltY - 0.5f * scale + bob, 5.2f * scale, 4.2f * scale, Color.GOLD, Color.BLACK);
+                }
+            }
+            case 1 -> { // Work Jacket (Collar, Center Zipper, Non-Overlapping Chest Pocket & Hem Trim)
+                Color trim = new Color(0.18f, 0.22f, 0.28f, 1f);
+                drawBox(waistLeft, py + 11.5f * scale + bob, waistW, 3.2f * scale, trim, Color.CLEAR);
+                if (showFrontDetails) {
+                    float zipX = px + detailShift * 0.72f;
+                    drawBox(zipX - 1.0f * scale, py - 7.0f * scale + bob, 2.0f * scale, 18.5f * scale, Color.LIGHT_GRAY, Color.BLACK);
+                    // Subtle collar flaps hugging the zipper
+                    drawBox(zipX - 4.4f * scale, py - 5.2f * scale + bob, 3.2f * scale, 2.2f * scale, suitLight, Color.BLACK);
+                    drawBox(zipX + 1.2f * scale, py - 5.2f * scale + bob, 3.2f * scale, 2.2f * scale, suitLight, Color.BLACK);
+                    // Left-chest breast pocket anchored cleanly to the right of the zipper on all front/side angles
+                    float pockW = (renderFacing == Direction.RIGHT) ? 4.2f * scale : 4.8f * scale;
+                    float pockX = zipX + ((renderFacing == Direction.RIGHT) ? 2.2f : 2.6f) * scale;
+                    drawBox(pockX, py - 2.0f * scale + bob, pockW, 4.2f * scale, suitDark, Color.BLACK);
+                } else {
+                    // Back yoke seam
+                    drawBox(px - 11 * scale, py - 2.5f * scale + bob, 22 * scale, 2.0f * scale, suitDark, Color.CLEAR);
+                }
+            }
+            case 2 -> { // Safety Vest (Fitted Sleeveless Hi-Vis Vest + Cohesive Front/Back H-Harness)
+                float vestW = female ? 21.0f * scale : 24.0f * scale;
+                float vestLeft = px - vestW / 2f;
+                float vestTop = female ? (py - 7.0f * scale) : (py - 8.0f * scale);
+                float vestH = (py + 11.5f * scale) - vestTop;
+                Color refl = new Color(0.91f, 0.96f, 0.99f, 1f);
+                Color reflEdge = new Color(0.64f, 0.72f, 0.78f, 1f);
+
+                // Fitted vest body (leaves dark shirt sleeves & work pants visible cleanly)
+                drawBox(vestLeft, vestTop + bob, vestW, vestH, suit, Color.BLACK);
+                drawBox(vestLeft, py + 9.5f * scale + bob, vestW, 2.0f * scale, suitDark, Color.CLEAR);
+
+                // Horizontal reflective waist band (consistent height on all 4 directions)
+                float bandY = py + 5.2f * scale;
+                drawBox(vestLeft, bandY + bob, vestW, 2.6f * scale, refl, Color.CLEAR);
+                drawBox(vestLeft, bandY + 2.6f * scale + bob, vestW, 0.7f * scale, reflEdge, Color.CLEAR);
+
+                if (showFrontDetails) {
+                    float zipX = px + detailShift * 0.72f;
+                    float strapW = 2.4f * scale;
+                    float strapH = (bandY + 2.6f * scale) - vestTop;
+
+                    // Vertical reflective shoulder straps flanking the front zipper
+                    float lStrapX = zipX - (female ? 6.2f : 7.0f) * scale;
+                    float rStrapX = zipX + (female ? 3.8f : 4.6f) * scale;
+                    if (lStrapX >= vestLeft + 0.5f * scale) {
+                        drawBox(lStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
+                    }
+                    if (rStrapX + strapW <= vestLeft + vestW - 0.5f * scale) {
+                        drawBox(rStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
+                    }
+
+                    // V-neck undershirt cutout + front zipper splitting the vest cleanly
+                    drawBox(zipX - 3.0f * scale, vestTop + bob, 6.0f * scale, 4.0f * scale, baseFill, Color.CLEAR);
+                    drawBox(zipX - 1.8f * scale, vestTop + 3.6f * scale + bob, 3.6f * scale, 2.0f * scale, baseFill, Color.CLEAR);
+                    drawBox(zipX - 0.9f * scale, vestTop + bob, 1.8f * scale, vestH, Color.DARK_GRAY, Color.CLEAR);
+                } else {
+                    // Back View: dark collar dip + classic H-pattern vertical & cross reflective strips
+                    drawBox(px - 3.8f * scale, vestTop + bob, 7.6f * scale, 2.0f * scale, baseFill, Color.CLEAR);
+                    float strapW = 2.4f * scale;
+                    float strapH = (bandY + 2.6f * scale) - vestTop;
+                    float lStrapX = px - (female ? 6.4f : 7.2f) * scale;
+                    float rStrapX = px + (female ? 4.0f : 4.8f) * scale;
+                    drawBox(lStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
+                    drawBox(rStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
+                    // Upper-back reflective cross bar connecting the shoulder straps
+                    drawBox(lStrapX, py - 0.8f * scale + bob, (rStrapX + strapW) - lStrapX, 2.2f * scale, refl, Color.CLEAR);
+                }
+            }
+            case 3 -> { // Streetwear Hoodie (Drawstrings, Kangaroo Pocket, Back Hood Fold)
+                drawBox(waistLeft, py + 12 * scale + bob, waistW, 3.0f * scale, suitDark, Color.CLEAR);
+                if (showFrontDetails) {
+                    // White drawstrings
+                    drawBox(px - 3.2f * scale + detailShift * 0.7f, py - 6.5f * scale + bob, 1.4f * scale, 6.5f * scale, Color.WHITE, Color.CLEAR);
+                    drawBox(px + 1.8f * scale + detailShift * 0.7f, py - 6.5f * scale + bob, 1.4f * scale, 6.5f * scale, Color.WHITE, Color.CLEAR);
+                    // Kangaroo pocket
+                    float pockW = female ? 14 * scale : 15 * scale;
+                    drawBox(px - pockW / 2f + detailShift * 0.45f, py + 4.0f * scale + bob, pockW, 6.5f * scale, suitDark, Color.BLACK);
+                } else {
+                    // Folded hood resting on upper back
+                    drawBox(px - 9.5f * scale, py - 7.5f * scale + bob, 19 * scale, 7.5f * scale, suitLight, Color.BLACK);
+                }
+            }
+            case 4 -> { // Lab / Engineer Coat (Inner Shirt V, Lapels & Buttons)
+                if (showFrontDetails) {
+                    Color innerShirt = new Color(0.16f, 0.22f, 0.30f, 1f);
+                    drawBox(px - 3.6f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 7.2f * scale, 10.5f * scale, innerShirt, Color.CLEAR);
+                    drawBox(px - 5.2f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 2.2f * scale, 10.0f * scale, suitLight, Color.BLACK);
+                    drawBox(px + 3.0f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 2.2f * scale, 10.0f * scale, suitLight, Color.BLACK);
+                    // Coat buttons
+                    drawBox(px - 1.1f * scale + detailShift * 0.8f, py + 4.8f * scale + bob, 2.2f * scale, 2.2f * scale, Color.DARK_GRAY, Color.CLEAR);
+                    drawBox(px - 1.1f * scale + detailShift * 0.8f, py + 9.2f * scale + bob, 2.2f * scale, 2.2f * scale, Color.DARK_GRAY, Color.CLEAR);
+                } else {
+                    drawBox(px - 10 * scale, py + 4.0f * scale + bob, 20 * scale, 2.6f * scale, suitDark, Color.BLACK);
+                    drawBox(px - 0.8f * scale, py + 6.6f * scale + bob, 1.6f * scale, 7.5f * scale, suitDark, Color.CLEAR);
+                }
+            }
+            case 5 -> { // Casual T-Shirt + Work Pants + Belt
+                if (showFrontDetails) {
+                    drawBox(px - 5.0f * scale + detailShift * 0.6f, py - 7.2f * scale + bob, 10.0f * scale, 2.4f * scale, suitLight, Color.CLEAR);
+                }
+                float beltY = female ? (py + 5.8f * scale) : (py + 6.0f * scale);
+                drawBox(waistLeft, beltY + bob, waistW, 2.8f * scale, Color.DARK_GRAY, Color.BLACK);
+                if (showFrontDetails) {
+                    drawBox(px - 2.3f * scale + detailShift, beltY - 0.4f * scale + bob, 4.6f * scale, 3.6f * scale, Color.LIGHT_GRAY, Color.BLACK);
+                }
+            }
+        }
+
+        // 5. Hands
+        float handX = faceDirX * 11 * scale;
+        float handY = (jumpHeight > 1f) ? -14 * scale : (renderFacing.getDy() * 7 * scale);
+        float handReach = female ? 15.5f * scale : 17.5f * scale;
+        float handSize = female ? 7.5f * scale : 8.2f * scale;
+        drawBox(px - handReach + handX, py - 1 * scale + handY + bob - legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
+        drawBox(px + handReach - handSize + handX, py - 1 * scale + handY + bob + legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
+
+        // 6. Neck + Ears (Cleanly uncovered on side views)
+        drawBox(px - 4.2f * scale, py - 8 * scale + bob, 8.4f * scale, 4 * scale, skinShade, Color.CLEAR);
+        if (!sideView) {
+            drawBox(headLeft - 3.2f * scale, py - 17 * scale + bob, 3.8f * scale, 7 * scale, skin, Color.BLACK);
+            drawBox(headLeft + headW - 0.6f * scale, py - 17 * scale + bob, 3.8f * scale, 7 * scale, skin, Color.BLACK);
+            drawBox(headLeft - 2.2f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
+            drawBox(headLeft + headW + 0.4f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
+        } else if (facingRight) {
+            drawBox(headLeft - 2.8f * scale, py - 17 * scale + bob, 4.2f * scale, 7 * scale, skin, Color.BLACK);
+            drawBox(headLeft - 1.6f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
+        } else {
+            drawBox(headLeft + headW - 1.4f * scale, py - 17 * scale + bob, 4.2f * scale, 7 * scale, skin, Color.BLACK);
+            drawBox(headLeft + headW - 0.2f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
+        }
+
+        // 7. Head (Top tucks snugly underneath full hats so zero bald corners peek out)
+        float headTop = wearingFullHat ? (py - 21.5f * scale) : (py - 25.0f * scale);
+        float headH = (py - 4.0f * scale) - headTop;
+        drawBox(headLeft, headTop + bob, headW, headH, skin, Color.BLACK);
+        if (female) {
+            drawBox(px - 11 * scale, py - 5 * scale + bob, 22 * scale, 2.5f * scale, skin, Color.CLEAR);
+        }
+
+        // 8. Face, Cute Inward-Focused Eyes (with Blinking!), & Facial Features
+        if (renderFacing != Direction.UP) {
+            float ex = faceDirX * 2.8f * scale;
+            float ey = renderFacing.getDy() * 1.1f * scale;
+            float eyeY = py - 17.0f * scale + ey + bob;
+            float lx = px - 8.6f * scale + ex;
+            float rx = px + 3.0f * scale + ex;
+
+            float blinkOffset = (p == controller.getPlayer2()) ? 14.5f : 0f;
+            float blinkPhase = (menuAnimTick + blinkOffset) % 36.0f;
+            boolean blinking = (blinkPhase > 34.4f);
+
+            if (blinking) {
+                drawBox(lx, eyeY + 3.2f * scale, 5.6f * scale, 1.8f * scale, Color.BLACK, Color.CLEAR);
+                drawBox(rx, eyeY + 3.2f * scale, 5.6f * scale, 1.8f * scale, Color.BLACK, Color.CLEAR);
+                if (female) {
+                    drawBox(lx - 2.2f * scale, eyeY + 2.2f * scale, 2.4f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(rx + 5.4f * scale, eyeY + 2.2f * scale, 2.4f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(lx - 2.8f * scale, eyeY + 1.4f * scale, 1.6f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(rx + 6.8f * scale, eyeY + 1.4f * scale, 1.6f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
+                }
+            } else {
+                // Big cute chibi eyes angled INWARD (sclera on outer edges, irises hugging center)
+                drawBox(lx, eyeY, 5.6f * scale, 6.0f * scale, Color.WHITE, Color.BLACK);
+                drawBox(rx, eyeY, 5.6f * scale, 6.0f * scale, Color.WHITE, Color.BLACK);
+                drawBox(lx, eyeY, 5.6f * scale, 0.9f * scale, Color.BLACK, Color.CLEAR);
+                drawBox(rx, eyeY, 5.6f * scale, 0.9f * scale, Color.BLACK, Color.CLEAR);
+
+                float lIrisX = lx + (facingRight ? 1.5f : (renderFacing == Direction.LEFT ? 1.0f : 1.4f)) * scale;
+                float rIrisX = rx + (facingRight ? 0.6f : (renderFacing == Direction.LEFT ? 0.1f : 0.2f)) * scale;
+                drawBox(lIrisX, eyeY + 0.8f * scale, 4.0f * scale, 4.9f * scale, eyeCol, Color.CLEAR);
+                drawBox(rIrisX, eyeY + 0.8f * scale, 4.0f * scale, 4.9f * scale, eyeCol, Color.CLEAR);
+
+                // Deep expressive pupils hugging slightly inward
+                drawBox(lIrisX + 0.9f * scale, eyeY + 1.6f * scale, 2.5f * scale, 3.1f * scale, Color.BLACK, Color.CLEAR);
+                drawBox(rIrisX + 0.6f * scale, eyeY + 1.6f * scale, 2.5f * scale, 3.1f * scale, Color.BLACK, Color.CLEAR);
+
+                // Symmetrical inner glossy catchlights (keeps gaze cleanly focused inward)
+                drawBox(lIrisX + 2.1f * scale, eyeY + 1.0f * scale, 1.4f * scale, 1.4f * scale, Color.WHITE, Color.CLEAR);
+                drawBox(rIrisX + 0.5f * scale, eyeY + 1.0f * scale, 1.4f * scale, 1.4f * scale, Color.WHITE, Color.CLEAR);
+
+                if (female) {
+                    // Thicker upper lash line + 2-tier winged eyelashes
+                    drawBox(lx - 1.2f * scale, eyeY - 0.8f * scale, 6.8f * scale, 1.6f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(rx,                eyeY - 0.8f * scale, 6.8f * scale, 1.6f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(lx - 2.6f * scale, eyeY - 1.5f * scale, 2.2f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(rx + 6.0f * scale, eyeY - 1.5f * scale, 2.2f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(lx - 2.0f * scale, eyeY + 1.0f * scale, 2.0f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
+                    drawBox(rx + 5.6f * scale, eyeY + 1.0f * scale, 2.0f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
+                }
+            }
+
+            // Facial Features (0:Clean, 1:Blush, 2:Freckles, 3:Mustache, 4:Full Beard, 5:Bandage, 6:Brows)
+            int feat = cos.getFaceFeatureIndex();
+            switch (feat) {
+                case 1 -> {
+                    Color blush = new Color(0.96f, 0.45f, 0.52f, 0.72f);
+                    drawBox(px - 10.2f * scale + ex, eyeY + 6.6f * scale, 4.2f * scale, 2.4f * scale, blush, Color.CLEAR);
+                    drawBox(px + 6.0f * scale + ex, eyeY + 6.6f * scale, 4.2f * scale, 2.4f * scale, blush, Color.CLEAR);
+                }
+                case 2 -> {
+                    drawBox(px - 9.2f * scale + ex, eyeY + 6.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
+                    drawBox(px - 6.8f * scale + ex, eyeY + 7.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
+                    drawBox(px + 5.8f * scale + ex, eyeY + 7.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
+                    drawBox(px + 8.0f * scale + ex, eyeY + 6.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
+                }
+                case 3 -> {
+                    drawBox(px - 5.2f * scale + ex, eyeY + 7.8f * scale, 10.4f * scale, 2.8f * scale, hairDark, Color.BLACK);
+                }
+                case 4 -> {
+                    drawBox(px - 11.2f * scale + ex * 0.4f, eyeY + 7.4f * scale, 22.4f * scale, 5.8f * scale, hairDark, Color.BLACK);
+                    drawBox(px - 3.8f * scale + ex, eyeY + 8.6f * scale, 7.6f * scale, 1.8f * scale, skinShade, Color.CLEAR);
+                }
+                case 5 -> {
+                    drawBox(px + 4.2f * scale + ex, eyeY + 6.4f * scale, 6.2f * scale, 3.0f * scale, new Color(0.96f, 0.88f, 0.74f, 1f), Color.BLACK);
+                    drawBox(px + 6.4f * scale + ex, eyeY + 6.9f * scale, 2.0f * scale, 2.0f * scale, Color.WHITE, Color.CLEAR);
+                }
+                case 6 -> {
+                    drawBox(lx - 0.3f * scale, eyeY - 2.3f * scale, 6.0f * scale, 1.8f * scale, hairDark, Color.CLEAR);
+                    drawBox(rx - 0.1f * scale, eyeY - 2.3f * scale, 6.0f * scale, 1.8f * scale, hairDark, Color.CLEAR);
+                }
+            }
+        }
+
+        // 9. Hair Layer (No sudden sideburns on short cuts, clean Middle Part back view, 7 = Bald)
+        if (hairStyle != 7) {
+            if (renderFacing == Direction.UP) {
+                float backTop = wearingFullHat ? (py - 21.5f * scale) : (py - 28.5f * scale);
+                if (!wearingFullHat) {
+                    if (hairStyle == 1) { // Spiky crown from behind
+                        drawBox(px - 10.5f * scale, py - 33 * scale + bob, 5 * scale, 5.5f * scale, hair, Color.BLACK);
+                        drawBox(px - 2.8f * scale, py - 35 * scale + bob, 5.6f * scale, 7.5f * scale, hair, Color.BLACK);
+                        drawBox(px + 5.5f * scale, py - 33 * scale + bob, 5 * scale, 5.5f * scale, hair, Color.BLACK);
+                    } else if (hairStyle == 5) { // Curly afro volume from behind
+                        drawBox(px - (headHalf + 3 * scale), py - 33 * scale + bob, headW + 6 * scale, 14 * scale, hair, Color.BLACK);
+                        drawBox(px - (headHalf - 1 * scale), py - 36 * scale + bob, headW - 2 * scale, 5 * scale, hair, Color.BLACK);
+                    }
+                }
+                drawBox(headLeft - 0.5f * scale, backTop + bob, headW + 1 * scale, (py - 6.0f * scale) - backTop, hair, Color.BLACK);
+
+                switch (hairStyle) {
+                    case 1 -> { // Spiky nape tufts
+                        drawBox(px - 10 * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.2f * scale, hairDark, Color.BLACK);
+                        drawBox(px - 2.2f * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.8f * scale, hairDark, Color.BLACK);
+                        drawBox(px + 5.5f * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.2f * scale, hairDark, Color.BLACK);
+                    }
+                    case 3 -> { // Ponytail in back
+                        drawBox(px - 4 * scale, py - 15 * scale + bob, 8 * scale, 4 * scale, Color.RED, Color.BLACK);
+                        drawBox(px - 5 * scale + hairSway * 0.5f, py - 11 * scale + bob, 10 * scale, 14.5f * scale, hairDark, Color.BLACK);
+                    }
+                    case 4 -> { // Long flowing back curtain
+                        float longBackTop = wearingFullHat ? (py - 20.5f * scale) : (py - 28.5f * scale);
+                        drawBox(px - 15.5f * scale + hairSway * 0.3f, longBackTop + bob, 31 * scale, (py + 9.5f * scale) - longBackTop, hair, Color.BLACK);
+                        drawBox(px - 12 * scale + hairSway * 0.3f, py - 7 * scale + bob, 24 * scale, 2.5f * scale, hairDark, Color.CLEAR);
+                    }
+                    case 5 -> { // Curly side puffs from behind
+                        drawBox(headLeft - 3.0f * scale, py - 21 * scale + bob, 5.5f * scale, 12 * scale, hair, Color.BLACK);
+                        drawBox(headLeft + headW - 2.5f * scale, py - 21 * scale + bob, 5.5f * scale, 12 * scale, hair, Color.BLACK);
+                    }
+                    case 6 -> { // Clean Middle Part back (no mullet!)
+                        if (!wearingFullHat) {
+                            drawBox(px - 0.7f * scale, py - 28.0f * scale + bob, 1.4f * scale, 6 * scale, hairDark, Color.CLEAR);
+                        }
+                        drawBox(headLeft + 1.5f * scale, py - 8.5f * scale + bob, headW - 3.0f * scale, 2.4f * scale, hairDark, Color.CLEAR);
+                    }
+                }
+            } else {
+                float hairTop = wearingFullHat ? (py - 21.5f * scale) : (py - 25.0f * scale);
+                float crownShift = -faceDirX * 1.5f * scale;
+
+                // Top crown (when not hidden under a full hat)
+                if (!wearingFullHat) {
+                    if (hairStyle == 1) { // Spiky
+                        drawBox(headLeft, py - 29 * scale + bob, headW, 6.5f * scale, hair, Color.BLACK);
+                        float sp = faceDirX * 1.8f * scale;
+                        drawBox(px - 10.5f * scale + sp, py - 33 * scale + bob, 5 * scale, 5 * scale, hair, Color.BLACK);
+                        drawBox(px - 2.5f * scale + sp, py - 35 * scale + bob, 5.5f * scale, 7 * scale, hair, Color.BLACK);
+                        drawBox(px + 5.5f * scale + sp, py - 33 * scale + bob, 5 * scale, 5 * scale, hair, Color.BLACK);
+                    } else if (hairStyle == 5) { // Curly Afro
+                        drawBox(px - (headHalf + 3 * scale) + crownShift, py - 33 * scale + bob, headW + 6 * scale, 13 * scale, hair, Color.BLACK);
+                        drawBox(px - (headHalf - 1 * scale) + crownShift, py - 36 * scale + bob, headW - 2 * scale, 5 * scale, hair, Color.BLACK);
+                    } else if (hairStyle == 6) { // Middle Part crown
+                        drawBox(headLeft - 0.8f * scale, py - 28.8f * scale + bob, headW + 1.6f * scale, 6.8f * scale, hair, Color.BLACK);
+                        float partX = px + faceDirX * 2.5f * scale;
+                        drawBox(partX - 0.8f * scale, py - 28.5f * scale + bob, 1.6f * scale, 4.5f * scale, hairDark, Color.CLEAR);
+                    } else {
+                        drawBox(headLeft - 0.5f * scale, py - 28.5f * scale + bob, headW + 1 * scale, 6.5f * scale, hair, Color.BLACK);
+                    }
+                }
+
+                // Side-view back wrap: short cuts stay cleanly ABOVE the ear; only long/ponytail/curly drop lower
+                if (sideView) {
+                    boolean longBackStyle = (hairStyle == 3 || hairStyle == 4 || hairStyle == 5);
+                    float upperW = longBackStyle ? 7.5f * scale : 5.5f * scale;
+                    float upperH = Math.max(3.5f * scale, (py - 17.2f * scale) - hairTop);
+                    float upperX = facingRight ? headLeft : (headLeft + headW - upperW);
+                    drawBox(upperX, hairTop + bob, upperW, upperH, hair, Color.CLEAR);
+                    if (longBackStyle) {
+                        float lowerW = (hairStyle == 4) ? 5.2f * scale : 4.2f * scale;
+                        float lowerH = (hairStyle == 4) ? 14.0f * scale : 9.5f * scale;
+                        float lowerX = facingRight ? headLeft : (headLeft + headW - lowerW);
+                        drawBox(lowerX, py - 17.2f * scale + bob, lowerW, lowerH, hairDark, Color.CLEAR);
+                    }
+                }
+
+                // Forehead bangs & framing strands
+                switch (hairStyle) {
+                    case 0 -> { // Short Crop
+                        drawBox(headLeft, hairTop + bob, headW, 3.8f * scale, hair, Color.CLEAR);
+                        if (!sideView) {
+                            drawBox(headLeft, hairTop + 3.2f * scale + bob, 2.4f * scale, 3.5f * scale, hairDark, Color.CLEAR);
+                            drawBox(headLeft + headW - 2.4f * scale, hairTop + 3.2f * scale + bob, 2.4f * scale, 3.5f * scale, hairDark, Color.CLEAR);
+                        }
+                    }
+                    case 1 -> { // Spiky Bangs
+                        drawBox(headLeft, hairTop + bob, headW, 3.0f * scale, hair, Color.CLEAR);
+                        float sx = faceDirX * 2.0f * scale;
+                        drawBox(px - 10.5f * scale + sx, hairTop + 1.5f * scale + bob, 5.5f * scale, 4.0f * scale, hair, Color.BLACK);
+                        drawBox(px - 2.5f * scale + sx, hairTop + 1.5f * scale + bob, 5.2f * scale, 5.0f * scale, hair, Color.BLACK);
+                        drawBox(px + 5.0f * scale + sx, hairTop + 1.5f * scale + bob, 5.5f * scale, 4.0f * scale, hair, Color.BLACK);
+                    }
+                    case 2 -> { // Side Sweep
+                        float sweepW = headW * 0.85f;
+                        float sweepX = (renderFacing == Direction.LEFT) ? (headLeft + headW - sweepW) : headLeft;
+                        float dropX = (renderFacing == Direction.LEFT) ? (headLeft + headW - 7.5f * scale) : headLeft;
+                        drawBox(sweepX, hairTop + bob, sweepW, 4.4f * scale, hair, Color.CLEAR);
+                        drawBox(dropX, hairTop + 3.2f * scale + bob, 7.5f * scale, 3.4f * scale, hairDark, Color.CLEAR);
+                    }
+                    case 3, 4 -> { // Ponytail / Long Front Framing Strands
+                        drawBox(headLeft, hairTop + bob, headW, 4.2f * scale, hair, Color.CLEAR);
+                        float strandH = (hairStyle == 4 ? 17.0f : 9.0f) * scale;
+                        if (!sideView) {
+                            drawBox(headLeft - 1.2f * scale, hairTop + 3.5f * scale + bob, 3.0f * scale, strandH, hair, Color.BLACK);
+                            drawBox(headLeft + headW - 1.8f * scale, hairTop + 3.5f * scale + bob, 3.0f * scale, strandH, hair, Color.BLACK);
+                        } else {
+                            float frontX = facingRight ? (headLeft + headW - 1.6f * scale) : (headLeft - 0.2f * scale);
+                            drawBox(frontX, hairTop + 3.5f * scale + bob, 1.8f * scale, strandH * 0.65f, hair, Color.CLEAR);
+                        }
+                    }
+                    case 5 -> { // Curly Side Puffs
+                        drawBox(headLeft, hairTop + bob, headW, 4.2f * scale, hair, Color.CLEAR);
+                        if (!sideView) {
+                            drawBox(headLeft - 2.5f * scale, hairTop + 1.5f * scale + bob, 5.0f * scale, 9.0f * scale, hair, Color.BLACK);
+                            drawBox(headLeft + headW - 2.5f * scale, hairTop + 1.5f * scale + bob, 5.0f * scale, 9.0f * scale, hair, Color.BLACK);
+                        } else {
+                            float puffX = facingRight ? (headLeft - 3.0f * scale) : (headLeft + headW - 4.0f * scale);
+                            drawBox(puffX, hairTop + 1.0f * scale + bob, 7.0f * scale, 13.5f * scale, hair, Color.BLACK);
+                        }
+                    }
+                    case 6 -> { // Middle Part Curtain Bangs (clean over brow, zero sideburns)
+                        if (!sideView) {
+                            drawBox(headLeft - 0.5f * scale, hairTop + bob, headHalf - 0.7f * scale, 4.4f * scale, hair, Color.CLEAR);
+                            drawBox(px + 1.2f * scale, hairTop + bob, headHalf - 0.7f * scale, 4.4f * scale, hair, Color.CLEAR);
+                            drawBox(headLeft - 0.6f * scale, hairTop + 3.2f * scale + bob, 4.6f * scale, 5.2f * scale, hair, Color.BLACK);
+                            drawBox(headLeft + headW - 4.0f * scale, hairTop + 3.2f * scale + bob, 4.6f * scale, 5.2f * scale, hair, Color.BLACK);
+                        } else {
+                            drawBox(headLeft, hairTop + bob, headW, 3.6f * scale, hair, Color.CLEAR);
+                            float swoopX = facingRight ? (headLeft + headW - 6.8f * scale) : (headLeft - 0.4f * scale);
+                            drawBox(swoopX, hairTop + 2.6f * scale + bob, 7.2f * scale, 4.0f * scale, hair, Color.BLACK);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Pixel-Art Eyewear Sprite (Real Shades, Safety Goggles, Cyber Visor, Round Glasses)
+        if (renderFacing != Direction.UP) {
+            Texture eyeTex = assets.getEyewearSprite(cos.getVisorIndex());
+            if (eyeTex != null) {
+                float ex = faceDirX * 2.4f * scale;
+                float ey = renderFacing.getDy() * 1.1f * scale;
+                drawSpriteTopDown(eyeTex, px - 12 * scale + ex, py - 18.8f * scale + ey + bob,
+                        24 * scale, 10 * scale, Color.WHITE, false);
+            }
+        }
+
+        // 11. Pixel-Art Hat Sprite (Covers head corners cleanly, flips direction on Cap!)
+        Texture hatTex = assets.getHatSprite(hatStyle);
+        if (hatTex != null) {
+            boolean flipHat = (renderFacing == Direction.LEFT);
+            float hatW = 42 * scale;
+            drawSpriteTopDown(hatTex, px - hatW / 2f, py - 37.5f * scale + bob,
+                    hatW, 22 * scale, toGdxColor(cos.getHardhatColor()), flipHat);
+        }
+    }
+
+    private void drawSpriteTopDown(Texture tex, float topDownX, float topDownY, float w, float h, Color tint, boolean flipX) {
+        float gdxY = V_HEIGHT - topDownY - h;
+        batch.setColor(tint);
+        batch.draw(tex, topDownX, gdxY, w, h, 0, 0, tex.getWidth(), tex.getHeight(), flipX, false);
+        batch.setColor(Color.WHITE);
     }
 
     private void drawBotControlHud() {

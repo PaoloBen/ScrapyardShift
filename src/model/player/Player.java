@@ -198,6 +198,23 @@ public class Player implements Renderable {
     public double getThrowDx() { return throwDx; }
     public double getThrowDy() { return throwDy; }
 
+    public boolean isFacingTarget(double targetX, double targetY, double minDot) {
+        double dx = targetX - this.x;
+        double dy = targetY - this.y;
+        double dist = Math.hypot(dx, dy);
+        if (dist < 14.0) return true; // Directly under the player's feet
+        double lookX = this.throwDx;
+        double lookY = this.throwDy;
+        double lookLen = Math.hypot(lookX, lookY);
+        if (lookLen < 0.001) {
+            lookX = this.facing.getDx();
+            lookY = this.facing.getDy();
+            lookLen = Math.max(1.0, Math.hypot(lookX, lookY));
+        }
+        double dot = ((dx / dist) * (lookX / lookLen)) + ((dy / dist) * (lookY / lookLen));
+        return dot >= minDot;
+    }
+
     // Score & Meter logic
     public void addScore(int basePoints) {
         this.score += basePoints + streakMeter.getBonus();

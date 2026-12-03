@@ -30,6 +30,8 @@ public class GdxAssets {
     private final Map<String, Texture> itemSprites = new HashMap<>();
     private final Map<model.station.StationType, Texture> stationSprites = new java.util.EnumMap<>(model.station.StationType.class);
     private final Map<model.item.BinType, Texture[]> baySprites = new java.util.EnumMap<>(model.item.BinType.class);
+    private final Texture[] hatSprites = new Texture[5];
+    private final Texture[] eyewearSprites = new Texture[4];
 
     public Sound sfxGrab;
     public Sound sfxThrow;
@@ -49,11 +51,20 @@ public class GdxAssets {
     public Sound sfxIncineratorBurn;
     public Sound sfxBinCorrect;
     public Sound sfxBinWrong;
+    public Sound sfxIntroJump;
+    public Sound sfxIntroChime;
 
     public final Sound[] bgmStages = new Sound[20];
+    private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
+    private boolean captureNextPcmAnalysis = false;
+    private AudioBeatAnalyzer lastGeneratedAnalyzer = null;
     public Sound bgmMenu;
     public Sound bgmCustomize;
     public Sound bgmLoop;
+
+    public AudioBeatAnalyzer getBgmAnalyzer(Sound sound) {
+        return (sound != null) ? bgmAnalyzers.get(sound) : null;
+    }
 
     @FunctionalInterface
     private interface SoundSupplier {
@@ -103,6 +114,7 @@ public class GdxAssets {
             customPlayerSheet.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         }
 
+        buildCosmeticSprites();
         buildCustomItemSprites();
         buildAudioWithOggOverride();
     }
@@ -124,6 +136,39 @@ public class GdxAssets {
         try {
             return fallback.get();
         } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Sound loadBgmWithAnalysis(String baseName, SoundSupplier fallback) {
+        String[] folders = { "src/assets/audio/", "assets/audio/", "src/assets/", "assets/" };
+        String[] exts = { ".ogg", ".wav", ".mp3" };
+        for (String dir : folders) {
+            for (String ext : exts) {
+                FileHandle fh = Gdx.files.local(dir + baseName + ext);
+                if (fh.exists()) {
+                    try {
+                        Sound sound = Gdx.audio.newSound(fh);
+                        AudioBeatAnalyzer analyzer = AudioBeatAnalyzer.analyzeFile(fh);
+                        if (analyzer != null) {
+                            bgmAnalyzers.put(sound, analyzer);
+                        }
+                        return sound;
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        try {
+            captureNextPcmAnalysis = true;
+            lastGeneratedAnalyzer = null;
+            Sound sound = fallback.get();
+            captureNextPcmAnalysis = false;
+            if (sound != null && lastGeneratedAnalyzer != null) {
+                bgmAnalyzers.put(sound, lastGeneratedAnalyzer);
+            }
+            return sound;
+        } catch (Exception e) {
+            captureNextPcmAnalysis = false;
             return null;
         }
     }
@@ -204,6 +249,196 @@ public class GdxAssets {
         return itemSprites.getOrDefault(tag, whitePixel);
     }
 
+    public Texture getHatSprite(int styleIdx) {
+        return (styleIdx >= 0 && styleIdx < hatSprites.length) ? hatSprites[styleIdx] : null;
+    }
+
+    public Texture getEyewearSprite(int visorIdx) {
+        return (visorIdx >= 0 && visorIdx < eyewearSprites.length) ? eyewearSprites[visorIdx] : null;
+    }
+
+    private void buildCosmeticSprites() {
+        FileHandle cosDir = Gdx.files.local("src/assets/player/cosmetics");
+        if (!cosDir.exists()) cosDir.mkdirs();
+
+        hatSprites[0] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_hardhat.png", this::buildHardhatPixmap);
+        hatSprites[1] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_cap.png",     this::buildCapPixmap);
+        hatSprites[2] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_beanie.png",  this::buildBeaniePixmap);
+        hatSprites[3] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_bucket.png",  this::buildBucketHatPixmap);
+        hatSprites[4] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_bandana.png", this::buildBandanaPixmap);
+
+        eyewearSprites[0] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_shades.png",  this::buildShadesPixmap);
+        eyewearSprites[1] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_goggles.png", this::buildGogglesPixmap);
+        eyewearSprites[2] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_cyber.png",   this::buildCyberVisorPixmap);
+        eyewearSprites[3] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_glasses.png", this::buildRoundGlassesPixmap);
+    }
+
+    private Pixmap buildHardhatPixmap() {
+        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
+        Color out = Color.BLACK, base = new Color(0.88f, 0.88f, 0.88f, 1f),
+                hi = Color.WHITE, sh = new Color(0.68f, 0.68f, 0.68f, 1f);
+        // Rounded dome outline + body
+        pm.setColor(out);  pm.fillRectangle(10, 4, 20, 2); pm.fillRectangle(7, 6, 26, 9);
+        pm.setColor(base); pm.fillRectangle(11, 5, 18, 2); pm.fillRectangle(8, 7, 24, 8);
+        pm.setColor(sh);   pm.fillRectangle(8, 12, 24, 3);
+        // Central safety crest ridge
+        pm.setColor(out);  pm.fillRectangle(16, 2, 8, 12);
+        pm.setColor(hi);   pm.fillRectangle(17, 3, 6, 11);
+        // Wide safety brim
+        pm.setColor(out);  pm.fillRectangle(3, 14, 34, 5);
+        pm.setColor(hi);   pm.fillRectangle(4, 15, 32, 2);
+        pm.setColor(sh);   pm.fillRectangle(4, 17, 32, 1);
+        return pm;
+    }
+
+    private Pixmap buildCapPixmap() {
+        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
+        Color out = Color.BLACK, base = new Color(0.90f, 0.90f, 0.90f, 1f),
+                hi = Color.WHITE, sh = new Color(0.65f, 0.65f, 0.65f, 1f);
+        // Crown + top button
+        pm.setColor(out);  pm.fillRectangle(17, 4, 4, 2);
+        pm.setColor(out);  pm.fillRectangle(9, 6, 20, 2); pm.fillRectangle(7, 8, 24, 8);
+        pm.setColor(base); pm.fillRectangle(10, 7, 18, 2); pm.fillRectangle(8, 9, 22, 6);
+        pm.setColor(hi);   pm.fillRectangle(19, 8, 9, 6); // Front panel highlight
+        pm.setColor(sh);   pm.fillRectangle(8, 13, 22, 2);
+        // Extended curved bill pointing right (flips automatically when facing left)
+        pm.setColor(out);  pm.fillRectangle(7, 14, 31, 4); pm.fillRectangle(26, 17, 11, 2);
+        pm.setColor(sh);   pm.fillRectangle(8, 15, 29, 2);
+        pm.setColor(hi);   pm.fillRectangle(22, 15, 13, 1);
+        return pm;
+    }
+
+    private Pixmap buildBeaniePixmap() {
+        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
+        Color out = Color.BLACK, base = new Color(0.86f, 0.86f, 0.86f, 1f),
+                hi = Color.WHITE, sh = new Color(0.62f, 0.62f, 0.62f, 1f);
+        // Top pom-pom
+        pm.setColor(out);  pm.fillRectangle(17, 1, 6, 5);
+        pm.setColor(hi);   pm.fillRectangle(18, 2, 4, 3);
+        // Knit dome
+        pm.setColor(out);  pm.fillRectangle(10, 5, 20, 2); pm.fillRectangle(7, 7, 26, 7);
+        pm.setColor(base); pm.fillRectangle(11, 6, 18, 2); pm.fillRectangle(8, 8, 24, 6);
+        // Ribbed knit stripes
+        pm.setColor(sh);
+        for (int rx = 10; rx <= 28; rx += 4) pm.fillRectangle(rx, 7, 1, 7);
+        // Thick folded cuff
+        pm.setColor(out);  pm.fillRectangle(6, 13, 28, 6);
+        pm.setColor(hi);   pm.fillRectangle(7, 14, 26, 4);
+        pm.setColor(sh);
+        for (int rx = 9; rx <= 30; rx += 3) pm.fillRectangle(rx, 14, 1, 4);
+        return pm;
+    }
+
+    private Pixmap buildBucketHatPixmap() {
+        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
+        Color out = Color.BLACK, base = new Color(0.88f, 0.88f, 0.88f, 1f),
+                hi = Color.WHITE, sh = new Color(0.60f, 0.60f, 0.60f, 1f);
+        // Flat-top tapered crown
+        pm.setColor(out);  pm.fillRectangle(10, 4, 20, 10); pm.fillRectangle(8, 8, 24, 6);
+        pm.setColor(base); pm.fillRectangle(11, 5, 18, 8);  pm.fillRectangle(9, 9, 22, 4);
+        pm.setColor(hi);   pm.fillRectangle(11, 5, 18, 2);
+        // Hatband stripe
+        pm.setColor(sh);   pm.fillRectangle(9, 11, 22, 2);
+        // Wide sloping brim
+        pm.setColor(out);  pm.fillRectangle(4, 13, 32, 4); pm.fillRectangle(2, 16, 36, 3);
+        pm.setColor(base); pm.fillRectangle(5, 14, 30, 2); pm.fillRectangle(3, 17, 34, 1);
+        return pm;
+    }
+
+    private Pixmap buildBandanaPixmap() {
+        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
+        Color out = Color.BLACK, base = new Color(0.92f, 0.92f, 0.92f, 1f),
+                hi = Color.WHITE, sh = new Color(0.62f, 0.62f, 0.62f, 1f);
+        // Forehead wrap strip (leaves top hair visible!)
+        pm.setColor(out);  pm.fillRectangle(6, 12, 28, 7);
+        pm.setColor(base); pm.fillRectangle(7, 13, 26, 5);
+        pm.setColor(hi);   pm.fillRectangle(7, 13, 26, 1);
+        pm.setColor(sh);   pm.fillRectangle(7, 17, 26, 1);
+        // Side knot + trailing cloth tails
+        pm.setColor(out);  pm.fillRectangle(33, 12, 4, 4); pm.fillRectangle(35, 15, 4, 5);
+        pm.setColor(base); pm.fillRectangle(34, 13, 2, 2); pm.fillRectangle(36, 16, 2, 3);
+        return pm;
+    }
+
+    private Pixmap buildShadesPixmap() {
+        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
+        Color frame = new Color(0.14f, 0.16f, 0.20f, 1f);
+        Color lens = new Color(0.05f, 0.06f, 0.09f, 0.96f);
+        Color glint = new Color(0.82f, 0.94f, 1.0f, 0.85f);
+        // Double aviator brow bar + bridge + side arms
+        pm.setColor(frame);
+        pm.fillRectangle(0, 2, 32, 2);
+        pm.fillRectangle(13, 4, 6, 1);
+        // Left & right teardrop frames
+        pm.fillRectangle(2, 2, 12, 7); pm.fillRectangle(3, 9, 9, 2);
+        pm.fillRectangle(18, 2, 12, 7); pm.fillRectangle(20, 9, 9, 2);
+        // Dark tinted lenses
+        pm.setColor(lens);
+        pm.fillRectangle(3, 3, 10, 6); pm.fillRectangle(4, 9, 7, 1);
+        pm.fillRectangle(19, 3, 10, 6); pm.fillRectangle(21, 9, 7, 1);
+        // Crisp diagonal specular glints
+        pm.setColor(glint);
+        pm.drawPixel(5, 4); pm.drawPixel(6, 4); pm.drawPixel(4, 5); pm.drawPixel(5, 5); pm.drawPixel(4, 6);
+        pm.drawPixel(21, 4); pm.drawPixel(22, 4); pm.drawPixel(20, 5); pm.drawPixel(21, 5); pm.drawPixel(20, 6);
+        return pm;
+    }
+
+    private Pixmap buildGogglesPixmap() {
+        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
+        Color strap = new Color(0.22f, 0.25f, 0.30f, 1f);
+        Color rim = new Color(0.75f, 0.80f, 0.85f, 1f);
+        Color glass = new Color(0.32f, 0.82f, 0.98f, 0.82f);
+        // Head strap
+        pm.setColor(strap); pm.fillRectangle(0, 4, 32, 4);
+        // Outer metallic rings
+        pm.setColor(Color.BLACK);
+        pm.fillRectangle(2, 1, 13, 10); pm.fillRectangle(17, 1, 13, 10);
+        pm.setColor(rim);
+        pm.fillRectangle(3, 2, 11, 8); pm.fillRectangle(18, 2, 11, 8);
+        // Translucent cyan safety lenses + shine
+        pm.setColor(glass);
+        pm.fillRectangle(5, 3, 7, 6); pm.fillRectangle(20, 3, 7, 6);
+        pm.setColor(Color.WHITE);
+        pm.fillRectangle(6, 4, 2, 2); pm.fillRectangle(21, 4, 2, 2);
+        return pm;
+    }
+
+    private Pixmap buildCyberVisorPixmap() {
+        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
+        Color rim = new Color(0.10f, 0.14f, 0.20f, 1f);
+        Color neon = new Color(0.08f, 0.88f, 0.98f, 0.92f);
+        Color core = new Color(0.78f, 1.0f, 1.0f, 1f);
+        // Sleek wrap-around frame with center nose notch
+        pm.setColor(rim);
+        pm.fillRectangle(1, 2, 30, 6);
+        pm.fillRectangle(3, 8, 10, 2);
+        pm.fillRectangle(19, 8, 10, 2);
+        // Glowing holographic glass + horizontal scan line
+        pm.setColor(neon);
+        pm.fillRectangle(2, 3, 28, 4);
+        pm.fillRectangle(4, 7, 8, 2);
+        pm.fillRectangle(20, 7, 8, 2);
+        pm.setColor(core);
+        pm.fillRectangle(3, 4, 26, 1);
+        return pm;
+    }
+
+    private Pixmap buildRoundGlassesPixmap() {
+        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
+        Color frame = new Color(0.16f, 0.14f, 0.18f, 1f);
+        Color tint = new Color(0.85f, 0.95f, 1.0f, 0.22f);
+        pm.setColor(frame);
+        pm.fillRectangle(0, 4, 3, 2); pm.fillRectangle(29, 4, 3, 2); pm.fillRectangle(13, 5, 6, 1);
+        // Left & right thin frames (centers stay clear so eye color shows!)
+        pm.drawRectangle(3, 2, 11, 8);
+        pm.drawRectangle(18, 2, 11, 8);
+        pm.setColor(tint);
+        pm.fillRectangle(4, 3, 9, 6); pm.fillRectangle(19, 3, 9, 6);
+        pm.setColor(new Color(1f, 1f, 1f, 0.75f));
+        pm.drawPixel(5, 4); pm.drawPixel(20, 4);
+        return pm;
+    }
+
     private void buildAudioWithOggOverride() {
         FileHandle audioDir = Gdx.files.local("src/assets/audio");
         if (!audioDir.exists()) audioDir.mkdirs();
@@ -226,6 +461,8 @@ public class GdxAssets {
         sfxIncineratorBurn = loadCustomOrGenerate("sfx_incinerator_burn", this::generateIncineratorBurnSound);
         sfxBinCorrect      = loadCustomOrGenerate("sfx_bin_correct",      () -> generateJingle(new int[]{587, 880}, 0.08f));
         sfxBinWrong        = loadCustomOrGenerate("sfx_bin_wrong",        () -> generateJingle(new int[]{220, 165}, 0.12f));
+        sfxIntroJump       = loadCustomOrGenerate("sfx_intro_jump",       this::generateIntroJumpSound);
+        sfxIntroChime      = loadCustomOrGenerate("sfx_intro_chime",      this::generateIntroChimeSound);
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
@@ -252,11 +489,11 @@ public class GdxAssets {
                 {147, 220, 147, 220, 175, 261, 196, 147}
         };
 
-        // Load 4 Stage Tracks (bgm_stage_1.ogg .. bgm_stage_4.ogg) and cycle across all 20 levels
+        // Load 4 Stage Tracks (bgm_stage_1.ogg .. bgm_stage_4.ogg) with real beat/frequency analysis
         Sound[] stagePool = new Sound[4];
         for (int t = 0; t < 4; t++) {
             final int trackIdx = t;
-            stagePool[t] = loadCustomOrGenerate("bgm_stage_" + (t + 1), () -> {
+            stagePool[t] = loadBgmWithAnalysis("bgm_stage_" + (t + 1), () -> {
                 int[] mel = baseMelodies[trackIdx].clone();
                 int[] bas = baseBass[trackIdx].clone();
                 int tempo = 7 + trackIdx;
@@ -418,6 +655,61 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateIntroJumpSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.34f);
+        byte[] pcm = new byte[numSamples * 2];
+        double phase = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            // Snappy upward arcade spring sweep
+            double freq = 240.0 + 660.0 * Math.pow(p, 0.72);
+            phase += 2.0 * Math.PI * freq / sampleRate;
+            double env = Math.min(1.0, p * 18.0) * Math.pow(1.0 - p, 1.35);
+            double wave = (Math.sin(phase) * 0.72 + Math.sin(phase * 2.0) * 0.28) * 14500.0 * env;
+            short val = (short) Math.max(-32000, Math.min(32000, wave));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateIntroChimeSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 1.35f);
+        byte[] pcm = new byte[numSamples * 2];
+        // Bright two-stage retro logo chime (G-major pickup -> shimmering C-major9 chord)
+        double[] chordA = { 392.00, 493.88, 587.33 };
+        double[] chordB = { 523.25, 659.25, 783.99, 1046.50, 1174.66 };
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double sample = 0.0;
+            if (t < 0.16) {
+                double p = t / 0.16;
+                double env = Math.min(1.0, p * 12.0) * (1.0 - p * 0.45);
+                for (double f : chordA) {
+                    sample += Math.sin(2.0 * Math.PI * f * t) * 4200.0 * env;
+                }
+            } else {
+                double tb = t - 0.16;
+                double pb = tb / (1.35 - 0.16);
+                double env = Math.min(1.0, tb * 28.0) * Math.pow(1.0 - pb, 1.65);
+                for (int n = 0; n < chordB.length; n++) {
+                    double f = chordB[n];
+                    // Slight dual-oscillator detune gives that glossy 90s console synth shimmer
+                    double osc = Math.sin(2.0 * Math.PI * f * tb) * 0.65
+                            + Math.sin(2.0 * Math.PI * (f * 1.0035) * tb) * 0.35;
+                    double weight = (n >= 3) ? 0.62 : 1.0;
+                    sample += osc * 3400.0 * weight * env;
+                }
+            }
+            short val = (short) Math.max(-32000, Math.min(32000, sample));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -478,6 +770,9 @@ public class GdxAssets {
     }
 
     private Sound loadSoundFromPcm(byte[] pcm, int sampleRate) throws Exception {
+        if (captureNextPcmAnalysis) {
+            lastGeneratedAnalyzer = AudioBeatAnalyzer.analyzePcm(pcm, 1, sampleRate);
+        }
         File temp = File.createTempFile("scrapyard_sfx_", ".wav");
         temp.deleteOnExit();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
@@ -519,5 +814,8 @@ public class GdxAssets {
         for (Texture[] arr : baySprites.values()) {
             for (Texture t : arr) t.dispose();
         }
+
+        for (Texture t : hatSprites) if (t != null) t.dispose();
+        for (Texture t : eyewearSprites) if (t != null) t.dispose();
     }
 }

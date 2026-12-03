@@ -62,18 +62,12 @@ public class SaveManager {
         props.setProperty("stationLevel", String.valueOf(Math.max(shop.getStationLevel(), shop.getPurchasedStationLevel())));
         props.setProperty("hopperLevel", String.valueOf(Math.max(shop.getHopperLevel(), shop.getPurchasedHopperLevel())));
 
-        props.setProperty("hardhatIndex", String.valueOf(cos.getHardhatIndex()));
-        props.setProperty("suitIndex", String.valueOf(cos.getSuitIndex()));
-        props.setProperty("skinIndex", String.valueOf(cos.getSkinIndex()));
-        props.setProperty("visorIndex", String.valueOf(cos.getVisorIndex()));
+        saveCosmeticsProps(props, "", cos);
 
         OperatorCosmetics cos2 = controller.getPlayer2().getCosmetics();
         props.setProperty("p1Customized", String.valueOf(controller.isP1Customized()));
         props.setProperty("p2Customized", String.valueOf(controller.isP2Customized()));
-        props.setProperty("p2HardhatIndex", String.valueOf(cos2.getHardhatIndex()));
-        props.setProperty("p2SuitIndex", String.valueOf(cos2.getSuitIndex()));
-        props.setProperty("p2SkinIndex", String.valueOf(cos2.getSkinIndex()));
-        props.setProperty("p2VisorIndex", String.valueOf(cos2.getVisorIndex()));
+        saveCosmeticsProps(props, "p2_", cos2);
 
         props.setProperty("botPriority", bot.getPriority().name());
         props.setProperty("botSortBins", String.valueOf(bot.isSortBinsEnabled()));
@@ -142,18 +136,8 @@ public class SaveManager {
             int hopper = Integer.parseInt(props.getProperty("hopperLevel", "0"));
             shop.applySavedLevels(boots, station, hopper, p, controller.getBays());
 
-            cos.setSavedIndices(
-                    Integer.parseInt(props.getProperty("hardhatIndex", "0")),
-                    Integer.parseInt(props.getProperty("suitIndex", "0")),
-                    Integer.parseInt(props.getProperty("skinIndex", "1")),
-                    Integer.parseInt(props.getProperty("visorIndex", "0"))
-            );
-            controller.getPlayer2().getCosmetics().setSavedIndices(
-                    Integer.parseInt(props.getProperty("p2HardhatIndex", "1")),
-                    Integer.parseInt(props.getProperty("p2SuitIndex", "1")),
-                    Integer.parseInt(props.getProperty("p2SkinIndex", "1")),
-                    Integer.parseInt(props.getProperty("p2VisorIndex", "0"))
-            );
+            loadCosmeticsProps(props, "", cos, 0, 0, 2, 4, 0, 0);
+            loadCosmeticsProps(props, "p2_", controller.getPlayer2().getCosmetics(), 1, 1, 2, 4, 1, 3);
             boolean defaultP1Done = controller.hasActiveRun();
             controller.setP1Customized(Boolean.parseBoolean(props.getProperty("p1Customized", String.valueOf(defaultP1Done))));
             controller.setP2Customized(Boolean.parseBoolean(props.getProperty("p2Customized", "false")));
@@ -176,10 +160,51 @@ public class SaveManager {
             int score = Integer.parseInt(props.getProperty("score", "0"));
             int credits = Integer.parseInt(props.getProperty("credits", "0"));
             int botLv = Integer.parseInt(props.getProperty("botLevel", "0"));
-            return String.format("SAVE %d  --  Facility %d/20  |  Score: %d  |  $%d  |  Bot Lv.%d",
-                    slot, unlocked, score, credits, botLv);
+            String botPart = (botLv > 0) ? ("  |  Bot Lv." + botLv) : "";
+            return String.format("SAVE %d  --  Facility %d/20  |  Score: %d  |  $%d%s",
+                    slot, unlocked, score, credits, botPart);
         } catch (Exception e) {
             return "SAVE " + slot + "  --  [ CORRUPTED ]";
         }
+    }
+
+    private static void saveCosmeticsProps(Properties props, String prefix, OperatorCosmetics c) {
+        props.setProperty(prefix + "hardhatIndex",     String.valueOf(c.getHardhatIndex()));
+        props.setProperty(prefix + "suitIndex",        String.valueOf(c.getSuitIndex()));
+        props.setProperty(prefix + "skinIndex",        String.valueOf(c.getSkinIndex()));
+        props.setProperty(prefix + "visorIndex",       String.valueOf(c.getVisorIndex()));
+        props.setProperty(prefix + "bodyTypeIndex",    String.valueOf(c.getBodyTypeIndex()));
+        props.setProperty(prefix + "hatStyleIndex",    String.valueOf(c.getHatStyleIndex()));
+        props.setProperty(prefix + "hairStyleIndex",   String.valueOf(c.getHairStyleIndex()));
+        props.setProperty(prefix + "hairColorIndex",   String.valueOf(c.getHairColorIndex()));
+        props.setProperty(prefix + "eyeColorIndex",    String.valueOf(c.getEyeColorIndex()));
+        props.setProperty(prefix + "faceFeatureIndex", String.valueOf(c.getFaceFeatureIndex()));
+        props.setProperty(prefix + "suitStyleIndex",   String.valueOf(c.getSuitStyleIndex()));
+    }
+
+    private static void loadCosmeticsProps(Properties props, String prefix, OperatorCosmetics c,
+                                           int defHatCol, int defSuit, int defSkin, int defVisor,
+                                           int defBody, int defHairStyle) {
+        // Fallback to legacy p2HardhatIndex keys if upgrading an older save slot
+        String legHat  = prefix.equals("p2_") ? props.getProperty("p2HardhatIndex", String.valueOf(defHatCol)) : String.valueOf(defHatCol);
+        String legSuit = prefix.equals("p2_") ? props.getProperty("p2SuitIndex",    String.valueOf(defSuit))   : String.valueOf(defSuit);
+        String legSkin = prefix.equals("p2_") ? props.getProperty("p2SkinIndex",    String.valueOf(defSkin))   : String.valueOf(defSkin);
+        String legVis  = prefix.equals("p2_") ? props.getProperty("p2VisorIndex",   String.valueOf(defVisor))  : String.valueOf(defVisor);
+
+        c.setSavedIndices(
+                Integer.parseInt(props.getProperty(prefix + "hardhatIndex", legHat)),
+                Integer.parseInt(props.getProperty(prefix + "suitIndex",    legSuit)),
+                Integer.parseInt(props.getProperty(prefix + "skinIndex",    legSkin)),
+                Integer.parseInt(props.getProperty(prefix + "visorIndex",   legVis))
+        );
+        c.setExtendedIndices(
+                Integer.parseInt(props.getProperty(prefix + "bodyTypeIndex",    String.valueOf(defBody))),
+                Integer.parseInt(props.getProperty(prefix + "hatStyleIndex",    "0")),
+                Integer.parseInt(props.getProperty(prefix + "hairStyleIndex",   String.valueOf(defHairStyle))),
+                Integer.parseInt(props.getProperty(prefix + "hairColorIndex",   "0")),
+                Integer.parseInt(props.getProperty(prefix + "eyeColorIndex",    "0")),
+                Integer.parseInt(props.getProperty(prefix + "faceFeatureIndex", "0"))
+        );
+        c.setSuitStyleIndex(Integer.parseInt(props.getProperty(prefix + "suitStyleIndex", "0")));
     }
 }

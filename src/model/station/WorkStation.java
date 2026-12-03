@@ -99,6 +99,7 @@ public class WorkStation implements Renderable {
 
     public boolean placeItem(WasteItem item) {
         if (storedItem != null || isBroken()) return false;
+        item.stopProjectile();
         this.storedItem = item;
         this.storedItem.setPosition(this.x + 19, this.y + 16);
         this.progress = 0;
@@ -109,6 +110,7 @@ public class WorkStation implements Renderable {
 
     public boolean placeWrongItem(WasteItem item) {
         if (storedItem != null || isBroken()) return false;
+        item.stopProjectile();
         this.storedItem = item;
         this.storedItem.setPosition(this.x + 19, this.y + 16);
         this.progress = 0;
