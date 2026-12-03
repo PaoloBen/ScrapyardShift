@@ -46,6 +46,7 @@ public class GdxAssets {
     public Sound sfxMachineWrong;
     public Sound sfxMachineBreak;
     public Sound sfxForkliftStart;
+    public Sound sfxIncineratorBurn;
 
     public final Sound[] bgmStages = new Sound[20];
     public Sound bgmMenu;
@@ -219,7 +220,8 @@ public class GdxAssets {
         sfxMachineDone    = loadCustomOrGenerate("sfx_machine_done",   () -> generateJingle(new int[]{659, 880, 1175}, 0.08f));
         sfxMachineWrong   = loadCustomOrGenerate("sfx_machine_wrong",  this::generateMachineWrongSound);
         sfxMachineBreak   = loadCustomOrGenerate("sfx_machine_break",  this::generateMachineBreakSound);
-        sfxForkliftStart  = loadCustomOrGenerate("sfx_forklift_start", this::generateForkliftStartSound);
+        sfxForkliftStart   = loadCustomOrGenerate("sfx_forklift_start",   this::generateForkliftStartSound);
+        sfxIncineratorBurn = loadCustomOrGenerate("sfx_incinerator_burn", this::generateIncineratorBurnSound);
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
@@ -371,6 +373,25 @@ public class GdxAssets {
                 sample = (motor + sub) * env;
             }
             short val = (short) Math.max(-32000, Math.min(32000, sample));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateIncineratorBurnSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.55f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lowPass = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double env = Math.min(1.0, p * 12.0) * Math.pow(1.0 - p, 1.4);
+            double noise = (Math.random() * 2.0 - 1.0);
+            lowPass = lowPass * 0.84 + noise * 0.16;
+            double whoosh = lowPass * 22000.0;
+            double sizzle = (Math.random() > 0.94 ? noise * 11000.0 : noise * 2200.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (whoosh + sizzle) * env));
             pcm[i * 2] = (byte) (val & 0xff);
             pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
         }

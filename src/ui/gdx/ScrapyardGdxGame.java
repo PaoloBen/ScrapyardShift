@@ -75,6 +75,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final java.util.Map<StationType, Integer> prevStationHealth = new java.util.EnumMap<>(StationType.class);
     private final java.util.Map<StationType, Boolean> prevStationBroken = new java.util.EnumMap<>(StationType.class);
     private boolean prevForkliftBusy = false;
+    private int prevMistakeCount = 0;
 
     private boolean chargingThrow = false;
     private float throwCharge = 0f;
@@ -1168,6 +1169,19 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             playSfx(assets.sfxForkliftStart, 1.0f);
         }
         prevForkliftBusy = fkBusy;
+
+        // Trigger incinerator burn SFX when a missed item gets logged on the belt
+        List<String> mistakes = controller.getMistakeLog();
+        int curMistakes = mistakes.size();
+        if (gameplayActive && curMistakes > prevMistakeCount) {
+            for (int i = prevMistakeCount; i < curMistakes; i++) {
+                if (mistakes.get(i).startsWith("Missed on belt:")) {
+                    playSfx(assets.sfxIncineratorBurn, 1.0f);
+                    break;
+                }
+            }
+        }
+        prevMistakeCount = curMistakes;
     }
 
     private void updateGameLoop() {
