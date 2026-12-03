@@ -76,6 +76,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final java.util.Map<StationType, Boolean> prevStationBroken = new java.util.EnumMap<>(StationType.class);
     private boolean prevForkliftBusy = false;
     private int prevMistakeCount = 0;
+    private final java.util.Map<BinType, Integer> prevBayValid = new java.util.EnumMap<>(BinType.class);
+    private final java.util.Map<BinType, Integer> prevBayWrong = new java.util.EnumMap<>(BinType.class);
 
     private boolean chargingThrow = false;
     private float throwCharge = 0f;
@@ -1182,6 +1184,25 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
         prevMistakeCount = curMistakes;
+
+        // Trigger right-bin / wrong-bin sort SFX whenever a StorageBay accepts an item
+        for (StorageBay bay : controller.getBays()) {
+            BinType bt = bay.getType();
+            int curValid = bay.getValidHaulUnits();
+            int curWrong = bay.getWrongItemCount();
+            int oldValid = prevBayValid.getOrDefault(bt, curValid);
+            int oldWrong = prevBayWrong.getOrDefault(bt, curWrong);
+
+            if (gameplayActive) {
+                if (curValid > oldValid) {
+                    playSfx(assets.sfxBinCorrect, 1.0f);
+                } else if (curWrong > oldWrong) {
+                    playSfx(assets.sfxBinWrong, 1.0f);
+                }
+            }
+            prevBayValid.put(bt, curValid);
+            prevBayWrong.put(bt, curWrong);
+        }
     }
 
     private void updateGameLoop() {

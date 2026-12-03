@@ -47,6 +47,8 @@ public class GdxAssets {
     public Sound sfxMachineBreak;
     public Sound sfxForkliftStart;
     public Sound sfxIncineratorBurn;
+    public Sound sfxBinCorrect;
+    public Sound sfxBinWrong;
 
     public final Sound[] bgmStages = new Sound[20];
     public Sound bgmMenu;
@@ -222,6 +224,8 @@ public class GdxAssets {
         sfxMachineBreak   = loadCustomOrGenerate("sfx_machine_break",  this::generateMachineBreakSound);
         sfxForkliftStart   = loadCustomOrGenerate("sfx_forklift_start",   this::generateForkliftStartSound);
         sfxIncineratorBurn = loadCustomOrGenerate("sfx_incinerator_burn", this::generateIncineratorBurnSound);
+        sfxBinCorrect      = loadCustomOrGenerate("sfx_bin_correct",      () -> generateJingle(new int[]{587, 880}, 0.08f));
+        sfxBinWrong        = loadCustomOrGenerate("sfx_bin_wrong",        () -> generateJingle(new int[]{220, 165}, 0.12f));
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
