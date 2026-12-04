@@ -6,7 +6,7 @@ import java.util.Random;
 
 public abstract class FacilityLevel {
     private final int levelNumber;
-    private final String title;
+    private String title;
     private final int targetScore;
     private double beltSpeed;
     protected final Random random = new Random();
@@ -52,6 +52,12 @@ public abstract class FacilityLevel {
 
     public int getLevelNumber() { return levelNumber; }
     public String getTitle() { return title; }
+    public FacilityLevel withTitle(String newTitle) {
+        if (newTitle != null && !newTitle.isBlank()) {
+            this.title = newTitle.replaceFirst("^Shift\\s+\\d+:\\s*", "");
+        }
+        return this;
+    }
     public int getTargetScore() { return targetScore; }
     public double getBeltSpeed() { return beltSpeed; }
     protected void setBeltSpeed(double beltSpeed) { this.beltSpeed = beltSpeed; }

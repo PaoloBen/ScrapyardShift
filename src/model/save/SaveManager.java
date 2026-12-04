@@ -161,7 +161,7 @@ public class SaveManager {
             int credits = Integer.parseInt(props.getProperty("credits", "0"));
             int botLv = Integer.parseInt(props.getProperty("botLevel", "0"));
             String botPart = (botLv > 0) ? ("  |  Bot Lv." + botLv) : "";
-            return String.format("SAVE %d  --  Facility %d/20  |  Score: %d  |  $%d%s",
+            return String.format(java.util.Locale.US, "SAVE %d  --  Facility %d/20  |  Score: %,d  |  $%,d%s",
                     slot, unlocked, score, credits, botPart);
         } catch (Exception e) {
             return "SAVE " + slot + "  --  [ CORRUPTED ]";

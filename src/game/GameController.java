@@ -72,25 +72,30 @@ public class GameController {
         this.player2.setKeyboardAimMode(true);
         this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
         this.levels = List.of(
-                new BarangayLevel(),                                               // 1
-                new IndustrialLevel(),                                             // 2
-                new TyphoonLevel(),                                                // 3
-                new HarborLevel(),                                                 // 4
-                new ReactorLevel(),                                                // 5
-                new DynamicFacilityLevel(6,  "Eco-Sorting Station",    2.3, 5),    // 6
-                new DynamicFacilityLevel(7,  "Coastal Logistics Depot",2.5, 6),    // 7
-                new DynamicFacilityLevel(8,  "Tech Park E-Waste Hub",  2.6, 7),    // 8
-                new DynamicFacilityLevel(9,  "Central Sorting Yard",   2.8, 0),    // 9
-                new DynamicFacilityLevel(10, "Drydock Shipyard MRF",   2.9, 1),    // 10
-                new DynamicFacilityLevel(11, "Heavy Smelting Foundry", 3.1, 2),    // 11
-                new DynamicFacilityLevel(12, "Hydro Reclamation Basin",3.2, 3),    // 12
-                new DynamicFacilityLevel(13, "Offshore Reef Terminal", 3.4, 4),    // 13
-                new DynamicFacilityLevel(14, "Lighthouse Point MRF",   3.5, 5),    // 14
-                new DynamicFacilityLevel(15, "Thermal Power Plant",    3.7, 6),    // 15
-                new DynamicFacilityLevel(16, "Automated Steelworks",   3.8, 7),    // 16
-                new DynamicFacilityLevel(17, "Timber & Scrap Mill",    4.0, 1),    // 17
-                new DynamicFacilityLevel(18, "Copper Ore Refinery",    4.2, 2),    // 18
-                new DynamicFacilityLevel(19, "Highland Bio-Dome",      4.4, 3),    // 19
+                // Island 1: Coastal Eco-Isle
+                new BarangayLevel().withTitle("Coastal Dock MRF"),                 // 1
+                new IndustrialLevel().withTitle("Lighthouse Cove MRF"),            // 2
+                new TyphoonLevel().withTitle("Windmill Ridge Hub"),                // 3
+                new HarborLevel().withTitle("Emerald Bay Transfer"),               // 4
+                // Island 2: Industrial District
+                new ReactorLevel().withTitle("Brickyard Foundry"),                 // 5
+                new DynamicFacilityLevel(6,  "Smokestack Refinery",    2.3, 5),    // 6
+                new DynamicFacilityLevel(7,  "Rustbelt Salvage Yard",  2.5, 6),    // 7
+                new DynamicFacilityLevel(8,  "Metro Factory Hub",      2.6, 7),    // 8
+                // Island 3: Harbor Metropolis
+                new DynamicFacilityLevel(9,  "Container Wharf MRF",    2.8, 0),    // 9
+                new DynamicFacilityLevel(10, "Skyrise Port Depot",     2.9, 1),    // 10
+                new DynamicFacilityLevel(11, "Drydock Crane Yard",     3.1, 2),    // 11
+                new DynamicFacilityLevel(12, "Seaport Cargo Hub",      3.2, 3),    // 12
+                // Island 4: Alpine Highlands
+                new DynamicFacilityLevel(13, "Timberline Outpost",     3.4, 4),    // 13
+                new DynamicFacilityLevel(14, "Cliffside Pine MRF",     3.5, 5),    // 14
+                new DynamicFacilityLevel(15, "Frostpeak Station",      3.7, 6),    // 15
+                new DynamicFacilityLevel(16, "Alpine Pass Transfer",   3.8, 7),    // 16
+                // Island 5: Volcanic Citadel
+                new DynamicFacilityLevel(17, "Scorched Gate MRF",      4.0, 1),    // 17
+                new DynamicFacilityLevel(18, "Magma Vent Refinery",    4.2, 2),    // 18
+                new DynamicFacilityLevel(19, "Citadel Plaza MRF",      4.4, 3),    // 19
                 new DynamicFacilityLevel(20, "Mega-Nexus Core",        4.6, 4)     // 20
         );
         this.currentLevelIndex = 0;

@@ -61,6 +61,15 @@ public class GdxAssets {
     public final NinePatch uiBarFramePatch;
     public final NinePatch uiBarFillPatch;
 
+    public final Texture menuBgTexture;
+    public final Texture menuStageBgTexture;
+    public final Texture menuConsoleTexture;
+    public final Texture iconPlayTexture;
+    public final Texture iconOptionsTexture;
+    public final Texture iconExitTexture;
+    public final Texture iconInfoTexture;
+    public final Texture transitionCloudTexture;
+
     public final Texture shutterDoorTexture;
     public final Texture mapSkyBackdropTexture;
     public final Texture mapHighCloudsTexture;
@@ -104,6 +113,8 @@ public class GdxAssets {
 
     public Sound sfxCoin;
     public Sound sfxCoinBounce;
+
+    public Sound sfxCloudWhoosh;
 
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
@@ -179,6 +190,15 @@ public class GdxAssets {
         uiButtonHoverPatch = makeNinePatch(uiButtonHoverTexture, 6, 6);
         uiBarFramePatch = makeNinePatch(uiBarFrameTexture, 4, 3);
         uiBarFillPatch = makeNinePatch(uiBarFillTexture, 2, 2);
+
+        menuBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_bg.png", PixelArtGenerator::buildMenuBgSprite);
+        menuStageBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_stage_bg.png", PixelArtGenerator::buildMenuStageBgSprite);
+        menuConsoleTexture = PixelArtGenerator.loadOrCreate("ui/menu_console.png", PixelArtGenerator::buildMenuConsoleSprite);
+        iconPlayTexture = PixelArtGenerator.loadOrCreate("ui/icon_play.png", () -> PixelArtGenerator.buildMenuIconSprite(0));
+        iconOptionsTexture = PixelArtGenerator.loadOrCreate("ui/icon_options.png", () -> PixelArtGenerator.buildMenuIconSprite(1));
+        iconExitTexture = PixelArtGenerator.loadOrCreate("ui/icon_exit.png", () -> PixelArtGenerator.buildMenuIconSprite(2));
+        iconInfoTexture = PixelArtGenerator.loadOrCreate("ui/icon_info.png", () -> PixelArtGenerator.buildMenuIconSprite(3));
+        transitionCloudTexture = PixelArtGenerator.loadOrCreate("map/transition_cloud.png", PixelArtGenerator::buildTransitionCloudSprite);
 
         beltHorizontalTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
         beltVerticalTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
@@ -614,6 +634,8 @@ public class GdxAssets {
         sfxCoin            = loadCustomOrGenerate("sfx_coin",             this::generateCoinSound);
         sfxCoinBounce      = loadCustomOrGenerate("sfx_coin_bounce",      this::generateCoinBounceSound);
 
+        sfxCloudWhoosh     = loadCustomOrGenerate("sfx_cloud_whoosh",     this::generateCloudWhooshSound);
+
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
                 new int[]{523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784, 659, 587, 0},
@@ -894,6 +916,24 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateCloudWhooshSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.42f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double env = Math.sin(p * Math.PI); // Soft swell in & out
+            double noise = Math.random() * 2.0 - 1.0;
+            double cut = 0.06 + 0.16 * env;
+            lp = lp * (1.0 - cut) + noise * cut;
+            short val = (short) Math.max(-32000, Math.min(32000, lp * 16000.0 * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -1011,6 +1051,15 @@ public class GdxAssets {
         uiButtonHoverTexture.dispose();
         uiBarFrameTexture.dispose();
         uiBarFillTexture.dispose();
+
+        menuBgTexture.dispose();
+        menuStageBgTexture.dispose();
+        menuConsoleTexture.dispose();
+        iconPlayTexture.dispose();
+        iconOptionsTexture.dispose();
+        iconExitTexture.dispose();
+        iconInfoTexture.dispose();
+        transitionCloudTexture.dispose();
 
         shutterDoorTexture.dispose();
         mapSkyBackdropTexture.dispose();

@@ -244,6 +244,20 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private float countdownTimer = 0f;
     private Runnable onDoorClosedCallback = null;
 
+    private boolean cloudTransitionActive = false;
+    private float cloudProgress = 0f;
+    private boolean cloudClosing = true;
+    private int cloudHoldTimer = 0;
+    private Runnable onCloudCoveredCallback = null;
+
+    private static final String[] MENU_TIPS = {
+            "Welcome to Scrapyard Shift!",
+            "Tip: Hold Action to charge-throw scrap into machines!",
+            "Tip: Wake the sleeping forklift driver once a bin has 4+ items!",
+            "Tip: Upgrade CleanerBot in the Shop to automate your shift!",
+            "Tip: Press F11 anytime to toggle Borderless Fullscreen!"
+    };
+
     private enum ConfirmAction { NONE, LOAD_SLOT, SAVE_OVERWRITE, DELETE_SLOT }
     private ConfirmAction pendingConfirmAction = ConfirmAction.NONE;
     private int pendingConfirmSlot = -1;
@@ -563,7 +577,48 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         return false;
     }
 
+    private String formatMoney(int amount) {
+        return String.format(java.util.Locale.US, "%,d", amount);
+    }
+
+    private void startCloudTransition(Runnable midPointAction) {
+        if (cloudTransitionActive) {
+            midPointAction.run();
+            return;
+        }
+        resetAllThrowCharges();
+        uiNavActive = false;
+        uiNavTarget = null;
+        cloudTransitionActive = true;
+        cloudClosing = true;
+        cloudProgress = 0f;
+        cloudHoldTimer = 14;
+        onCloudCoveredCallback = midPointAction;
+        playSfx(assets.sfxCloudWhoosh, 1.0f, 0.85f);
+    }
+
+    private void returnToPreviousScreen() {
+        if (previousState == ScreenState.WORLD_MAP && screenState != ScreenState.WORLD_MAP
+                && (screenState == ScreenState.SHOP || screenState == ScreenState.CUSTOMIZE)) {
+            startCloudTransition(() -> {
+                screenState = ScreenState.WORLD_MAP;
+                syncBackgroundMusic();
+            });
+        } else {
+            screenState = previousState;
+            syncBackgroundMusic();
+        }
+    }
+
     private void openWorldMap(boolean forceIntroTour) {
+        if (screenState != ScreenState.WORLD_MAP && screenState != ScreenState.INTRO_SPLASH) {
+            startCloudTransition(() -> openWorldMapImmediate(forceIntroTour));
+        } else {
+            openWorldMapImmediate(forceIntroTour);
+        }
+    }
+
+    private void openWorldMapImmediate(boolean forceIntroTour) {
         clearVictoryOverlayState();
         uiNavActive = false;
         uiNavTarget = null;
@@ -726,7 +781,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             customizeOnboardingFlow = false;
             screenState = ScreenState.MODE_SELECT;
         } else {
-            screenState = previousState;
+            returnToPreviousScreen();
+            return;
         }
         syncBackgroundMusic();
     }
@@ -776,8 +832,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             SaveManager.save(controller);
             snapshotCustomizeState();
             playSfx(assets.sfxSuccess, 1.1f);
-            screenState = previousState;
-            syncBackgroundMusic();
+            returnToPreviousScreen();
         }
     }
 
@@ -895,7 +950,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private boolean isGameplayPausedByTransition() {
-        return victoryCelebrationActive || doorTransitionActive || countdownTimer > 0f;
+        return victoryCelebrationActive || doorTransitionActive || cloudTransitionActive || countdownTimer > 0f;
     }
 
     private void updateVolumeSliders(float mx, float my) {
@@ -950,6 +1005,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void handleMouseDown(float mx, float my) {
+        if (doorTransitionActive || cloudTransitionActive) return;
         if (screenState == ScreenState.INTRO_SPLASH) {
             if (introTimer > 0.35f) {
                 finishIntroSplash();
@@ -1030,22 +1086,28 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
 
             if (btnMapBack.contains(mx, my)) {
-                screenState = ScreenState.MAIN_MENU;
-                syncBackgroundMusic();
+                startCloudTransition(() -> {
+                    screenState = ScreenState.MAIN_MENU;
+                    syncBackgroundMusic();
+                });
                 return;
             }
             if (btnMapShop.contains(mx, my)) {
-                previousState = ScreenState.WORLD_MAP;
-                screenState = ScreenState.SHOP;
+                startCloudTransition(() -> {
+                    previousState = ScreenState.WORLD_MAP;
+                    screenState = ScreenState.SHOP;
+                });
                 return;
             }
             if (btnMapCustomize.contains(mx, my)) {
-                customizeOnboardingFlow = false;
-                customizePlayerIdx = 0;
-                previousState = ScreenState.WORLD_MAP;
-                snapshotCustomizeState();
-                screenState = ScreenState.CUSTOMIZE;
-                syncBackgroundMusic();
+                startCloudTransition(() -> {
+                    customizeOnboardingFlow = false;
+                    customizePlayerIdx = 0;
+                    previousState = ScreenState.WORLD_MAP;
+                    snapshotCustomizeState();
+                    screenState = ScreenState.CUSTOMIZE;
+                    syncBackgroundMusic();
+                });
                 return;
             }
             if (btnMapSaves.contains(mx, my)) {
@@ -1153,6 +1215,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
                     if (act == ConfirmAction.LOAD_SLOT) {
                         SaveManager.loadSlot(targetSlot, controller);
+                        selectedMapNode = Math.min(controller.getMaxUnlockedLevel(), controller.getCurrentLevelIndex());
                         playSfx(assets.sfxSuccess, 1.0f);
                         pendingNewSave = false;
                         screenState = ScreenState.MODE_SELECT;
@@ -1178,6 +1241,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     Rectangle btnCreateNew = new Rectangle(545, rowY + 6, 245, 38);
                     if (btnCreateNew.contains(mx, my)) {
                         SaveManager.createNewSlot(targetSlot, controller);
+                        selectedMapNode = 0;
                         playSfx(assets.sfxSuccess, 1.1f);
                         mapIntroPlayedThisSession = false;
                         pendingNewSave = true;
@@ -1340,7 +1404,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 if (shop.buyBotUpgrade(p, bot)) playSfx(assets.sfxSuccess, 1.15f);
                 else playSfx(assets.sfxError, 1.0f);
             } else if (new Rectangle(310, 422, 280, 44).contains(mx, my)) {
-                screenState = previousState;
+                returnToPreviousScreen();
             }
             SaveManager.save(controller);
             return;
@@ -1482,6 +1546,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
+        if (doorTransitionActive || cloudTransitionActive) return;
+
         if (screenState == ScreenState.INTRO_SPLASH) {
             if (introTimer > 0.35f) {
                 finishIntroSplash();
@@ -1527,8 +1593,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             } else if (screenState == ScreenState.PAUSED) {
                 screenState = ScreenState.PLAYING;
             } else if (screenState == ScreenState.WORLD_MAP) {
-                screenState = ScreenState.MAIN_MENU;
-                syncBackgroundMusic();
+                startCloudTransition(() -> {
+                    screenState = ScreenState.MAIN_MENU;
+                    syncBackgroundMusic();
+                });
             } else if (screenState == ScreenState.CUSTOMIZE) {
                 if (customizeExitConfirmOpen) {
                     customizeExitConfirmOpen = false;
@@ -1537,8 +1605,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 }
             } else if (screenState == ScreenState.OPTIONS || screenState == ScreenState.SAVE_SLOTS
                     || screenState == ScreenState.SHOP || screenState == ScreenState.RESTART_CONFIRM) {
-                screenState = previousState;
-                syncBackgroundMusic();
+                returnToPreviousScreen();
             } else {
                 changed = false;
             }
@@ -1633,8 +1700,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (screenState == ScreenState.SHOP || screenState == ScreenState.OPTIONS || screenState == ScreenState.SAVE_SLOTS) {
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE || keycode == Input.Keys.B) {
-                screenState = previousState;
-                syncBackgroundMusic();
+                returnToPreviousScreen();
             }
             return;
         }
@@ -1794,7 +1860,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             renderVictoryCelebrationOverlay();
         }
 
-        if (uiNavActive && !doorTransitionActive && uiAnimProgress >= 0.95f && subModalAnimProgress >= 0.95f) {
+        if (uiNavActive && !doorTransitionActive && !cloudTransitionActive && uiAnimProgress >= 0.95f && subModalAnimProgress >= 0.95f) {
             renderGamepadUiHighlight();
         }
 
@@ -1808,6 +1874,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (doorTransitionActive || (countdownTimer > 0f && screenState == ScreenState.PLAYING)) {
             renderBlastDoorsAndCountdown();
+        }
+        if (cloudTransitionActive) {
+            renderCloudTransition();
         }
         batch.end();
     }
@@ -1909,7 +1978,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private boolean isHovered(Rectangle rect) {
-        return !suppressHover && !doorTransitionActive && rect.contains(mouseX, mouseY);
+        return !suppressHover && !doorTransitionActive && !cloudTransitionActive && rect.contains(mouseX, mouseY);
     }
 
     private boolean isFullScreenState(ScreenState s) {
@@ -1936,7 +2005,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (screenState != lastRenderedState) {
             uiAnimProgress = 0f;
             if (isFullScreenState(screenState)) {
-                if (!doorTransitionActive && lastFullScreenState != null
+                if (!doorTransitionActive && !cloudTransitionActive && lastFullScreenState != null
                         && lastFullScreenState != ScreenState.INTRO_SPLASH
                         && screenState != lastFullScreenState) {
                     screenFadeAlpha = 0.82f;
@@ -2049,7 +2118,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private boolean handleGamepadUiNavigation() {
-        if (doorTransitionActive) return false;
+        if (doorTransitionActive || cloudTransitionActive) return false;
         if (screenState == ScreenState.INTRO_SPLASH) {
             if (introTimer > 0.35f && (controls.isPadUiConfirmJustPressed()
                     || controls.isPadUiCancelJustPressed()
@@ -2302,6 +2371,31 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                         countdownTimer = 3.4f;
                         playSfx(assets.sfxClick, 1.2f);
                     }
+                }
+            }
+            return;
+        }
+
+        // 1.5 Clash of Clans-Style Billowing Cloud Transition for World Map Entry/Exit
+        if (cloudTransitionActive) {
+            float dtCloud = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+            if (cloudClosing) {
+                cloudProgress = Math.min(1f, cloudProgress + dtCloud * 2.85f);
+                if (cloudProgress >= 1f) {
+                    if (onCloudCoveredCallback != null) {
+                        onCloudCoveredCallback.run();
+                        onCloudCoveredCallback = null;
+                    }
+                    cloudHoldTimer--;
+                    if (cloudHoldTimer <= 0) {
+                        cloudClosing = false;
+                        playSfx(assets.sfxCloudWhoosh, 1.18f, 0.72f);
+                    }
+                }
+            } else {
+                cloudProgress = Math.max(0f, cloudProgress - dtCloud * 2.45f);
+                if (cloudProgress <= 0f) {
+                    cloudTransitionActive = false;
                 }
             }
             return;
@@ -2799,7 +2893,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawBox(nx - size / 2f - 2f, ny + size / 2f - 18f, 20f, 15f, badgeBg, selected ? Color.YELLOW : Color.WHITE);
             drawCenteredText(assets.fontSmall, String.valueOf(i + 1), nx - size / 2f + 8f, ny + size / 2f - 10.5f, Color.WHITE);
 
-            if (selected || Math.abs(nx - V_WIDTH / 2f) < 220f) {
+            if (selected) {
                 String shortName = lvls.get(i).getTitle();
                 glyphLayout.setText(assets.fontSmall, shortName);
                 float tagW = glyphLayout.width + 12f;
@@ -2853,7 +2947,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         assets.fontMedium.draw(batch, "FACILITY " + (selectedMapNode + 1) + ": " + selLvl.getTitle().toUpperCase(), 38, V_HEIGHT - 448);
 
         assets.fontSmall.setColor(Color.WHITE);
-        String quotaInfo = "Quota: " + selLvl.getTrashQuota() + " Items  |  5:00  |  [A/D] or Click Node";
+        String quotaInfo = "Quota: Haul " + selLvl.getTrashQuota() + " Scrap";
         assets.fontSmall.draw(batch, quotaInfo, 38, V_HEIGHT - 478);
 
         drawArcadeButton(btnMapDeploy,    "DEPLOY", new Color(0.18f, 0.80f, 0.44f, 1f));
@@ -2883,7 +2977,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawBox(cp.x, cp.y, 8, 5, cp.color, Color.BLACK);
         }
 
-        String subMsg = controller.getCurrentLevel().getTitle() + " Cleared! Earned +$" + controller.getLastEarnedShiftCredits() + " Credits!";
+        String subMsg = controller.getCurrentLevel().getTitle() + " Cleared! Earned +$" + formatMoney(controller.getLastEarnedShiftCredits()) + " Credits!";
         glyphLayout.setText(assets.fontMedium, subMsg);
         float bannerW = Math.max(540f, glyphLayout.width + 48f);
         drawArcadePanel(450f - bannerW / 2f, 110, bannerW, 95, new Color(0.10f, 0.16f, 0.22f, 0.96f), Color.GOLD);
@@ -2922,12 +3016,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         FacilityLevel lvl = controller.getCurrentLevel();
         drawCenteredText(assets.fontLarge, lvl.getTitle().toUpperCase() + " COMPLETE!", 450, 100, Color.GOLD);
 
-        String scoreLine = "Facility Score: " + controller.getPlayer().getScore()
+        String scoreLine = "Facility Score: " + formatMoney(controller.getPlayer().getScore())
                 + "   |   Trash Transported: " + controller.getTransportedTrash() + "/" + lvl.getTrashQuota();
         drawCenteredText(assets.fontMedium, scoreLine, 450, 148, Color.WHITE);
 
-        String creditLine = "Facility Payout: +$" + controller.getLastEarnedShiftCredits()
-                + "   |   Total Balance: $" + controller.getPlayer().getCredits();
+        String creditLine = "Facility Payout: +$" + formatMoney(controller.getLastEarnedShiftCredits())
+                + "   |   Total Balance: $" + formatMoney(controller.getPlayer().getCredits());
         drawCenteredText(assets.fontMedium, creditLine, 450, 185, Color.GREEN);
         drawCenteredText(assets.fontSmall, "Upgrades purchased in the Shop are now active! Choose your next action:", 450, 222, Color.CYAN);
 
@@ -2991,6 +3085,60 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawArcadePanel(290, 195, 320, 115, new Color(0.12f, 0.16f, 0.22f, 0.95f), badgeCol);
             drawCenteredText(assets.fontLarge, text, 450, 240, badgeCol);
             drawCenteredText(assets.fontSmall, controller.getCurrentLevel().getTitle(), 450, 282, Color.WHITE);
+        }
+    }
+
+    private void renderCloudTransition() {
+        float t = Math.max(0f, Math.min(1f, cloudProgress));
+        if (t <= 0.001f) return;
+        // Smooth snappy Clash-style rush inward & gentle parting outward
+        float ease = t * t * (3f - 2f * t);
+        float outDist = 1f - ease;
+
+        // Soft bright mist core once clouds converge (guarantees zero peek-through at swap midpoint)
+        float mistAlpha = Math.max(0f, Math.min(1f, (ease - 0.58f) / 0.34f));
+        if (mistAlpha > 0.01f) {
+            drawBox(0f, 0f, V_WIDTH, V_HEIGHT, new Color(0.92f, 0.97f, 1.0f, mistAlpha), Color.CLEAR);
+        }
+
+        // 16 overlapping billowing cloud puffs rushing in from all 4 screen edges
+        // { targetCenterX, targetCenterY, offscreenDirX, offscreenDirY, width, height, flipX(0/1) }
+        float[][] layout = {
+                // Outer ring (rushes from left, right, top, bottom)
+                { 80f,   70f,  -520f, -240f, 390f, 260f, 0f },
+                { 330f,  55f,  -120f, -340f, 400f, 265f, 1f },
+                { 590f,  55f,   120f, -340f, 400f, 265f, 0f },
+                { 830f,  75f,   520f, -240f, 390f, 260f, 1f },
+
+                { 55f,   255f, -560f,   0f,  410f, 275f, 1f },
+                { 845f,  255f,  560f,   0f,  410f, 275f, 0f },
+
+                { 80f,   445f, -520f,  250f, 395f, 265f, 0f },
+                { 330f,  465f, -120f,  340f, 405f, 270f, 1f },
+                { 590f,  465f,  120f,  340f, 405f, 270f, 0f },
+                { 830f,  445f,  520f,  250f, 395f, 265f, 1f },
+
+                // Inner center curtain (seals the middle & parts dramatically outward)
+                { 270f,  185f, -490f, -150f, 380f, 255f, 0f },
+                { 630f,  185f,  490f, -150f, 380f, 255f, 1f },
+                { 270f,  335f, -490f,  150f, 380f, 255f, 1f },
+                { 630f,  335f,  490f,  150f, 380f, 255f, 0f },
+                { 450f,  195f, -420f, -220f, 420f, 280f, 0f },
+                { 450f,  325f,  420f,  220f, 420f, 280f, 1f }
+        };
+
+        Texture cloudTex = assets.transitionCloudTexture;
+        float puffScale = 0.90f + 0.14f * ease;
+        for (int i = 0; i < layout.length; i++) {
+            float[] c = layout[i];
+            float sway = (float) Math.sin(menuAnimTick * 0.35f + i) * 4f * ease;
+            float cx = c[0] + c[2] * outDist + sway;
+            float cy = c[1] + c[3] * outDist;
+            float cw = c[4] * puffScale;
+            float ch = c[5] * puffScale;
+            float alpha = Math.min(1f, t * 2.2f);
+            drawSpriteTopDown(cloudTex, cx - cw / 2f, cy - ch / 2f, cw, ch,
+                    new Color(1f, 1f, 1f, alpha), c[6] > 0.5f);
         }
     }
 
@@ -3058,32 +3206,65 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void renderOvercookedMainMenu() {
-        drawTiledFloor();
+        // 1. Replaceable High-Energy Scrapyard Exterior Backdrop + Drifting Sky Clouds
+        drawSpriteTopDown(assets.menuBgTexture, 0f, 0f, V_WIDTH, V_HEIGHT, Color.WHITE, false);
+        float cDrift = (menuAnimTick * 3.5f) % (V_WIDTH + 140f);
+        drawSpriteTopDown(assets.mapFloatCloudTexture, cDrift - 90f, 12f, 64f, 36f, new Color(1f, 1f, 1f, 0.72f), false);
 
-        drawArcadePanel(355, 38, 510, 444, new Color(0.11f, 0.16f, 0.22f, 0.95f), getStageAccentColor());
-        drawArcadePanel(355, 38, 510, 38, new Color(0.92f, 0.48f, 0.14f, 1f), Color.WHITE);
-        drawCenteredText(assets.fontSmall, "LIVE FACILITY PREVIEW (SAVE " + SaveManager.getActiveSlot() + ")  --  " + controller.getCurrentLevel().getTitle().toUpperCase(), 610, 57, Color.WHITE);
+        // 2. Right Lit Warehouse Preview Monitor (shows current facility from World Map!)
+        drawArcadePanel(355, 38, 510, 382, new Color(0.08f, 0.11f, 0.15f, 0.98f), new Color(0.98f, 0.62f, 0.12f, 1f));
+        drawSpriteTopDown(assets.menuStageBgTexture, 359f, 74f, 502f, 342f, Color.WHITE, false);
 
-        // Separate Total Currency Balance Badge in the Top-Right of Preview Window
-        drawCurrencyBadge(685, 86, controller.getPlayer().getCredits());
+        // Subtle warm animated spotlight pulse & dust motes inside the warehouse bay
+        float lampGlow = 0.08f + 0.05f * (float) Math.sin(menuAnimTick * 0.45f);
+        drawBox(359f, 74f, 502f, 140f, new Color(1f, 0.94f, 0.70f, lampGlow), Color.CLEAR);
 
-        // Only show CleanerBot in the menu if unlocked (level > 0); otherwise center the Avatar!
+        // Top Orange Header Bar: Save Slot + Current Facility Standing On
+        drawHudPanel(355, 38, 510, 36, new Color(0.92f, 0.48f, 0.12f, 1f), Color.WHITE);
+        int curFacIdx = Math.max(0, Math.min(19, selectedMapNode));
+        String curFacName = controller.getLevels().get(curFacIdx).getTitle().toUpperCase();
+        String menuHdr = "SAVE " + SaveManager.getActiveSlot() + "  |  CURRENT FACILITY: " + curFacName;
+        drawCenteredText(assets.fontSmall, menuHdr, 610f, 56f, Color.WHITE);
+
+        // Right-Aligned Currency Balance Badge inside Preview Window (never overflows on large numbers!)
+        String balPreviewTxt = "BALANCE: $" + formatMoney(controller.getPlayer().getCredits());
+        glyphLayout.setText(assets.fontSmall, balPreviewTxt);
+        float balPreviewW = Math.max(142f, glyphLayout.width + 32f);
+        drawCurrencyBadge(854f - balPreviewW, 82f, controller.getPlayer().getCredits());
+
+        // Live Operator & CleanerBot standing under the warehouse spotlights
         float patrolOffset = (float) (Math.sin(menuAnimTick * 0.25f) * 24f);
         if (controller.getCleanerBot().getLevel() > 0) {
-            drawPlayerAvatar(525 + patrolOffset, 285, 2.1f, menuAnimTick, Direction.DOWN, 0f);
-            drawCleanerBot(695 - patrolOffset, 292, 1.85f, menuAnimTick * 1.2f, 0f);
+            drawPlayerAvatar(525 + patrolOffset, 304, 2.15f, menuAnimTick, Direction.DOWN, 0f);
+            drawCleanerBot(695 - patrolOffset, 312, 1.90f, menuAnimTick * 1.2f, 0f);
         } else {
-            drawPlayerAvatar(610 + patrolOffset, 285, 2.25f, menuAnimTick, Direction.DOWN, 0f);
+            drawPlayerAvatar(610 + patrolOffset, 304, 2.30f, menuAnimTick, Direction.DOWN, 0f);
         }
 
-        drawArcadePanel(38, 38, 296, 444, new Color(0.96f, 0.95f, 0.92f, 1f), new Color(0.25f, 0.30f, 0.38f, 1f));
-        float menuLogoW = 272f;
+        // 3. Bottom-Right Friendly Welcome & Rotating Tips Strip
+        drawHudPanel(355, 430, 510, 52, new Color(0.10f, 0.15f, 0.22f, 0.96f), new Color(0.35f, 0.56f, 0.78f, 1f));
+        drawSpriteTopDown(assets.iconInfoTexture, 368f, 444f, 24f, 24f, Color.WHITE, false);
+        int tipIdx = ((int) (menuAnimTick * 0.028f)) % MENU_TIPS.length;
+        assets.fontSmall.setColor(0.06f, 0.08f, 0.12f, 0.85f);
+        assets.fontSmall.draw(batch, MENU_TIPS[tipIdx], 403.5f, V_HEIGHT - 451.5f);
+        assets.fontSmall.setColor(Color.WHITE);
+        assets.fontSmall.draw(batch, MENU_TIPS[tipIdx], 402f, V_HEIGHT - 450f);
+
+        // 4. Left Riveted Industrial Steel Console + Pulsing Top Beacon + Game Logo
+        drawSpriteTopDown(assets.menuConsoleTexture, 38f, 38f, 296f, 444f, Color.WHITE, false);
+        // Animated glowing orange warning beacon mounted on top-right of the console
+        float beaconPulse = 0.55f + 0.45f * (float) Math.sin(menuAnimTick * 0.75f);
+        drawBox(284f, 24f, 24f, 16f, new Color(0.14f, 0.17f, 0.22f, 1f), Color.BLACK);
+        drawBox(287f, 26f, 18f, 12f, new Color(1.0f, 0.45f + 0.35f * beaconPulse, 0.08f, 1f), Color.CLEAR);
+        drawBox(291f, 28f, 8f, 6f, new Color(1f, 0.96f, 0.75f, 0.65f + 0.35f * beaconPulse), Color.CLEAR);
+
+        float menuLogoW = 274f;
         float menuLogoH = Math.min(122f, menuLogoW * (assets.gameLogoTexture.getHeight() / (float) Math.max(1, assets.gameLogoTexture.getWidth())));
         drawSpriteTopDown(assets.gameLogoTexture, 186f - menuLogoW / 2f, 108f - menuLogoH / 2f, menuLogoW, menuLogoH, Color.WHITE, false);
 
-        drawOvercookedMenuOption(btnMenuPlay,    "PLAY");
-        drawOvercookedMenuOption(btnMenuOptions, "OPTIONS");
-        drawOvercookedMenuOption(btnMenuQuit,    "EXIT TO DESKTOP");
+        drawOvercookedMenuOption(btnMenuPlay,    "PLAY",            assets.iconPlayTexture,    false);
+        drawOvercookedMenuOption(btnMenuOptions, "OPTIONS",         assets.iconOptionsTexture, false);
+        drawOvercookedMenuOption(btnMenuQuit,    "EXIT TO DESKTOP", assets.iconExitTexture,    false);
     }
 
     private void renderModeSelectModal() {
@@ -3115,16 +3296,23 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawArcadeButton(btnModeBack, "BACK", new Color(0.32f, 0.38f, 0.46f, 1f));
     }
 
-    private void drawOvercookedMenuOption(Rectangle rect, String label) {
+    private void drawOvercookedMenuOption(Rectangle rect, String label, Texture icon, boolean defaultActive) {
         activeUiButtons.add(rect);
         boolean hovered = isHovered(rect);
-        Color bg = hovered ? new Color(0.98f, 0.56f, 0.12f, 1f) : new Color(0.88f, 0.86f, 0.82f, 1f);
-        Color border = hovered ? Color.YELLOW : new Color(0.45f, 0.44f, 0.42f, 1f);
-        Color textCol = hovered ? Color.WHITE : new Color(0.16f, 0.18f, 0.22f, 1f);
+        boolean active = hovered || defaultActive;
+        Color bg = active ? new Color(0.98f, 0.66f, 0.10f, 1f) : new Color(0.70f, 0.74f, 0.80f, 1f);
+        Color border = active ? Color.YELLOW : new Color(0.28f, 0.32f, 0.38f, 1f);
+        Color textCol = active ? new Color(0.10f, 0.11f, 0.14f, 1f) : new Color(0.14f, 0.16f, 0.20f, 1f);
 
-        float drawX = hovered ? rect.x + 4 : rect.x;
-        drawSpriteButton(drawX, rect.y, rect.width, rect.height, bg, border, hovered);
-        drawCenteredText(assets.fontMedium, (hovered ? "> " : "") + label, drawX + rect.width / 2f, rect.y + rect.height / 2f, textCol);
+        float drawX = hovered ? rect.x + 4f : rect.x;
+        drawSpriteButton(drawX, rect.y, rect.width, rect.height, bg, border, active);
+        if (active) {
+            drawSelectionCorners(drawX - 3f, rect.y - 3f, rect.width + 6f, rect.height + 6f, Color.YELLOW);
+        }
+        if (icon != null) {
+            drawSpriteTopDown(icon, drawX + 16f, rect.y + (rect.height - 22f) / 2f, 22f, 22f, Color.WHITE, false);
+        }
+        drawCenteredText(assets.fontMedium, label, drawX + 14f + rect.width / 2f, rect.y + rect.height / 2f, textCol);
     }
 
     private void renderPauseModal() {
@@ -3439,25 +3627,25 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawCenteredText(assets.fontSmall, "Upgrades go up to Lv.10 and activate after your current facility shift ends!", 470, 96, Color.CYAN);
 
         // Row 1: Pneumatic Speed Boots (with Boot Icon)
-        String bootsCost = shop.getPurchasedBootsLevel() >= 10 ? "MAXED" : "$" + shop.getBootsCost();
+        String bootsCost = shop.getPurchasedBootsLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getBootsCost());
         drawShopUpgradeRow(new Rectangle(85, 128, 730, 62),
                 formatUpgradeTitle("Pneumatic Speed Boots", shop.getBootsLevel(), shop.getPurchasedBootsLevel()),
                 "+12% Walk & Dash Speed per level", bootsCost, new Color(0.16f, 0.65f, 0.45f, 1f), 1);
 
         // Row 2: Turbo Station Overclock (with Machine Icon)
-        String stCost = shop.getPurchasedStationLevel() >= 10 ? "MAXED" : "$" + shop.getStationCost();
+        String stCost = shop.getPurchasedStationLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getStationCost());
         drawShopUpgradeRow(new Rectangle(85, 198, 730, 62),
                 formatUpgradeTitle("Turbo Station Overclock", shop.getStationLevel(), shop.getPurchasedStationLevel()),
                 "+8% Machine Processing Speed per level (Max +80% at Lv.10)", stCost, new Color(0.88f, 0.48f, 0.14f, 1f), 2);
 
         // Row 3: Expanded Bay Hoppers (with Bin Icon)
-        String hopCost = shop.getPurchasedHopperLevel() >= 10 ? "MAXED" : "$" + shop.getHopperCost();
+        String hopCost = shop.getPurchasedHopperLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getHopperCost());
         drawShopUpgradeRow(new Rectangle(85, 268, 730, 62),
                 formatUpgradeTitle("Expanded Bin Hoppers", shop.getHopperLevel(), shop.getPurchasedHopperLevel()),
                 "+2 Max Capacity for all 4 sorting bins per level", hopCost, new Color(0.52f, 0.28f, 0.72f, 1f), 3);
 
         // Row 4 (Bottom): Assistant CleanerBot ($50,000 Unlock, uses live Robot Model as Icon!)
-        String botCost = shop.getPurchasedBotLevel() >= 10 ? "MAXED" : "$" + shop.getBotCost();
+        String botCost = shop.getPurchasedBotLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getBotCost());
         String botTitle = shop.getPurchasedBotLevel() == 0
                 ? "UNLOCK CLEANERBOT  (Lv.0 -> Lv.1/10)"
                 : formatUpgradeTitle("Upgrade CleanerBot", bot.getLevel(), shop.getPurchasedBotLevel());
@@ -3511,7 +3699,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawCurrencyBadge(float x, float y, int amount) {
-        String txt = "BALANCE: $" + amount;
+        String txt = "BALANCE: $" + formatMoney(amount);
         glyphLayout.setText(assets.fontSmall, txt);
         float w = Math.max(142f, glyphLayout.width + 32f);
         drawArcadePanel(x, y, w, 30, new Color(0.12f, 0.18f, 0.24f, 0.96f), Color.GOLD);
@@ -3720,7 +3908,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // 1. Compact Top-Left Currency Badge (counts up live as victory coins magnetize in!)
         int shownCredits = victoryCelebrationActive ? victoryDisplayedCredits : p.getCredits();
         float popRatio = Math.min(1f, coinHudPopTimer / 0.14f);
-        String balTxt = "$" + shownCredits;
+        String balTxt = "$" + formatMoney(shownCredits);
         glyphLayout.setText(assets.fontSmall, balTxt);
         float balW = Math.max(82f, glyphLayout.width + 36f);
         Color balBorder = (popRatio > 0f)
@@ -5102,11 +5290,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         Color borderCol = won ? Color.GOLD : Color.SCARLET;
         drawArcadePanel(120, 42, 660, 436, new Color(0.09f, 0.13f, 0.18f, 0.98f), borderCol);
 
-        String title = won ? "ALL 20 FACILITIES CLEARED!" : "FACILITY SHUTDOWN — GAME OVER";
+        String title = won ? "ALL 20 FACILITIES CLEARED!" : "FACILITY SHUTDOWN -- GAME OVER";
         drawCenteredText(assets.fontLarge, title, 450, 84, borderCol);
 
         FacilityLevel lvl = controller.getCurrentLevel();
-        String stats = String.format("%s   |   Transported: %d/%d   |   Score: %d   |   Balance: $%d",
+        String stats = String.format(java.util.Locale.US, "%s   |   Transported: %d/%d   |   Score: %,d   |   Balance: $%,d",
                 lvl.getTitle(), controller.getTransportedTrash(), lvl.getTrashQuota(),
                 controller.getPlayer().getScore(), controller.getPlayer().getCredits());
         drawCenteredText(assets.fontSmall, stats, 450, 122, Color.CYAN);
