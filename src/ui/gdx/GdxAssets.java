@@ -44,6 +44,23 @@ public class GdxAssets {
     public final Texture burnParticlesTexture;
     public final TextureRegion[] burnFrames;
 
+    public final Texture splashParticlesTexture;
+    public final TextureRegion[] splashFrames;
+    public final Texture greaseParticlesTexture;
+    public final TextureRegion[] greaseFrames;
+
+    public final Texture dustParticlesTexture;
+    public final TextureRegion[] dustFrames;
+    public final Texture mapSmokeParticlesTexture;
+    public final TextureRegion[] mapSmokeFrames;
+    public final Texture menuBeaconTexture;
+    public final TextureRegion[] menuBeaconFrames;
+
+    public final Texture dashConeTexture;
+    public final TextureRegion[] dashConeFrames;
+    public final Texture dashTrailTexture;
+    public final TextureRegion[] dashTrailFrames;
+
     public final Texture gameLogoTexture;
     public final Texture uiPanelFillTexture;
     public final Texture uiPanelBorderTexture;
@@ -68,6 +85,7 @@ public class GdxAssets {
     public final Texture iconOptionsTexture;
     public final Texture iconExitTexture;
     public final Texture iconInfoTexture;
+    public final Texture iconSpeedBootsTexture;
     public final Texture transitionCloudTexture;
 
     public final Texture shutterDoorTexture;
@@ -115,6 +133,13 @@ public class GdxAssets {
     public Sound sfxCoinBounce;
 
     public Sound sfxCloudWhoosh;
+
+    public Sound sfxItemBounce;
+    public Sound sfxItemSplash;
+    public Sound sfxItemZap;
+    public Sound sfxItemSplat;
+    public Sound sfxFootstep;
+    public Sound sfxDash;
 
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
@@ -174,6 +199,23 @@ public class GdxAssets {
         burnParticlesTexture = PixelArtGenerator.loadOrCreate("fx/burn_particles.png", PixelArtGenerator::buildBurnParticlesSprite);
         burnFrames = sliceVerticalStrip(burnParticlesTexture, 4);
 
+        splashParticlesTexture = PixelArtGenerator.loadOrCreate("fx/splash_particles.png", PixelArtGenerator::buildSplashParticlesSprite);
+        splashFrames = sliceVerticalStrip(splashParticlesTexture, 4);
+        greaseParticlesTexture = PixelArtGenerator.loadOrCreate("fx/grease_particles.png", PixelArtGenerator::buildGreaseParticlesSprite);
+        greaseFrames = sliceVerticalStrip(greaseParticlesTexture, 4);
+
+        dustParticlesTexture = PixelArtGenerator.loadOrCreate("fx/dust_particles.png", PixelArtGenerator::buildDustParticlesSprite);
+        dustFrames = sliceVerticalStrip(dustParticlesTexture, 4);
+        mapSmokeParticlesTexture = PixelArtGenerator.loadOrCreate("map/smoke_particles.png", PixelArtGenerator::buildMapSmokeParticlesSprite);
+        mapSmokeFrames = sliceVerticalStrip(mapSmokeParticlesTexture, 4);
+        menuBeaconTexture = PixelArtGenerator.loadOrCreate("ui/menu_beacon.png", PixelArtGenerator::buildMenuBeaconSprite);
+        menuBeaconFrames = sliceVerticalStrip(menuBeaconTexture, 4);
+
+        dashConeTexture = PixelArtGenerator.loadOrCreate("fx/dash_cone.png", PixelArtGenerator::buildDashWindConeSprite);
+        dashConeFrames = sliceVerticalStrip(dashConeTexture, 4);
+        dashTrailTexture = PixelArtGenerator.loadOrCreate("fx/dash_trail.png", PixelArtGenerator::buildDashWindTrailSprite);
+        dashTrailFrames = sliceVerticalStrip(dashTrailTexture, 4);
+
         gameLogoTexture = PixelArtGenerator.loadOrCreate("ui/game_logo.png", PixelArtGenerator::buildGameLogoSprite);
         uiPanelFillTexture = PixelArtGenerator.loadOrCreate("ui/panel_frame.png", PixelArtGenerator::buildUiPanelFillSprite);
         uiPanelBorderTexture = PixelArtGenerator.loadOrCreate("ui/panel_border.png", PixelArtGenerator::buildUiPanelBorderSprite);
@@ -183,13 +225,13 @@ public class GdxAssets {
         uiBarFrameTexture = PixelArtGenerator.loadOrCreate("ui/bar_frame.png", PixelArtGenerator::buildUiBarFrameSprite);
         uiBarFillTexture = PixelArtGenerator.loadOrCreate("ui/bar_fill.png", PixelArtGenerator::buildUiBarFillSprite);
 
-        uiPanelPatch = makeNinePatch(uiPanelFillTexture, 6, 6);
-        uiPanelBorderPatch = makeNinePatch(uiPanelBorderTexture, 6, 6);
-        uiHudPanelPatch = makeNinePatch(uiHudPanelTexture, 6, 6);
-        uiButtonNormalPatch = makeNinePatch(uiButtonNormalTexture, 6, 6);
-        uiButtonHoverPatch = makeNinePatch(uiButtonHoverTexture, 6, 6);
-        uiBarFramePatch = makeNinePatch(uiBarFrameTexture, 4, 3);
-        uiBarFillPatch = makeNinePatch(uiBarFillTexture, 2, 2);
+        uiPanelPatch = makeNinePatch(uiPanelFillTexture, 0.25f, 0.25f);
+        uiPanelBorderPatch = makeNinePatch(uiPanelBorderTexture, 0.25f, 0.25f);
+        uiHudPanelPatch = makeNinePatch(uiHudPanelTexture, 0.25f, 0.25f);
+        uiButtonNormalPatch = makeNinePatch(uiButtonNormalTexture, 0.25f, 0.25f);
+        uiButtonHoverPatch = makeNinePatch(uiButtonHoverTexture, 0.25f, 0.25f);
+        uiBarFramePatch = makeNinePatch(uiBarFrameTexture, 0.22f, 0.25f);
+        uiBarFillPatch = makeNinePatch(uiBarFillTexture, 0.16f, 0.25f);
 
         menuBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_bg.png", PixelArtGenerator::buildMenuBgSprite);
         menuStageBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_stage_bg.png", PixelArtGenerator::buildMenuStageBgSprite);
@@ -198,6 +240,7 @@ public class GdxAssets {
         iconOptionsTexture = PixelArtGenerator.loadOrCreate("ui/icon_options.png", () -> PixelArtGenerator.buildMenuIconSprite(1));
         iconExitTexture = PixelArtGenerator.loadOrCreate("ui/icon_exit.png", () -> PixelArtGenerator.buildMenuIconSprite(2));
         iconInfoTexture = PixelArtGenerator.loadOrCreate("ui/icon_info.png", () -> PixelArtGenerator.buildMenuIconSprite(3));
+        iconSpeedBootsTexture = PixelArtGenerator.loadOrCreate("ui/icon_speed_boots.png", PixelArtGenerator::buildSpeedBootsIcon);
         transitionCloudTexture = PixelArtGenerator.loadOrCreate("map/transition_cloud.png", PixelArtGenerator::buildTransitionCloudSprite);
 
         beltHorizontalTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
@@ -323,9 +366,14 @@ public class GdxAssets {
     }
 
     private TextureRegion[] sliceVerticalStrip(Texture strip, int defaultCount) {
-        int count = (strip.getHeight() >= strip.getWidth() * 2 && strip.getHeight() % strip.getWidth() == 0)
-                ? (strip.getHeight() / strip.getWidth())
-                : defaultCount;
+        int count;
+        if (strip.getHeight() <= strip.getWidth()) {
+            count = 1;
+        } else if (strip.getHeight() % strip.getWidth() == 0) {
+            count = strip.getHeight() / strip.getWidth();
+        } else {
+            count = defaultCount;
+        }
         int fh = Math.max(1, strip.getHeight() / Math.max(1, count));
         TextureRegion[] regions = new TextureRegion[count];
         for (int i = 0; i < count; i++) {
@@ -334,9 +382,9 @@ public class GdxAssets {
         return regions;
     }
 
-    private NinePatch makeNinePatch(Texture tex, int splitX, int splitY) {
-        int sx = Math.min(splitX, Math.max(1, (tex.getWidth() - 1) / 2));
-        int sy = Math.min(splitY, Math.max(1, (tex.getHeight() - 1) / 2));
+    private NinePatch makeNinePatch(Texture tex, float splitRatioX, float splitRatioY) {
+        int sx = Math.max(1, Math.min((tex.getWidth() - 1) / 2, Math.round(tex.getWidth() * splitRatioX)));
+        int sy = Math.max(1, Math.min((tex.getHeight() - 1) / 2, Math.round(tex.getHeight() * splitRatioY)));
         return new NinePatch(tex, sx, sx, sy, sy);
     }
 
@@ -636,6 +684,13 @@ public class GdxAssets {
 
         sfxCloudWhoosh     = loadCustomOrGenerate("sfx_cloud_whoosh",     this::generateCloudWhooshSound);
 
+        sfxItemBounce      = loadCustomOrGenerate("sfx_item_bounce",      this::generateItemBounceSound);
+        sfxItemSplash      = loadCustomOrGenerate("sfx_item_splash",      this::generateItemSplashSound);
+        sfxItemZap         = loadCustomOrGenerate("sfx_item_zap",         this::generateItemZapSound);
+        sfxItemSplat       = loadCustomOrGenerate("sfx_item_splat",       this::generateItemSplatSound);
+        sfxFootstep        = loadCustomOrGenerate("sfx_footstep",         this::generateFootstepSound);
+        sfxDash            = loadCustomOrGenerate("sfx_dash",             this::generateDashSound);
+
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
                 new int[]{523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784, 659, 587, 0},
@@ -934,6 +989,124 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateItemBounceSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.085f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double freq = 260.0 - 150.0 * p;
+            double env = Math.pow(1.0 - p, 2.0);
+            double thud = Math.sin(2.0 * Math.PI * freq * t) * 14500.0;
+            double tap  = ((Math.random() - 0.5) * 6000.0) * Math.exp(-p * 14.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (thud + tap) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateItemSplashSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.14f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.min(1.0, p * 22.0) * Math.pow(1.0 - p, 1.5);
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.72 + noise * 0.28;
+            double bloop = Math.sin(2.0 * Math.PI * (340.0 + 480.0 * p) * t) * 5800.0 * Math.exp(-p * 6.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (lp * 13500.0 + bloop) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateItemZapSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.11f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.pow(1.0 - p, 1.8);
+            double buzz = Math.tanh(Math.sin(2.0 * Math.PI * (780.0 - 320.0 * p) * t) * 4.0) * 7500.0;
+            double crackle = (Math.random() > 0.65 ? (Math.random() * 2.0 - 1.0) * 14000.0 : 0.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (buzz + crackle) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateItemSplatSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.12f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.min(1.0, p * 18.0) * Math.pow(1.0 - p, 1.9);
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.86 + noise * 0.14;
+            double squelch = Math.sin(2.0 * Math.PI * (190.0 - 115.0 * p) * t) * 9500.0;
+            short val = (short) Math.max(-32000, Math.min(32000, (squelch + lp * 13000.0) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateFootstepSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.058f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.min(1.0, p * 25.0) * Math.pow(1.0 - p, 2.4);
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.72 + noise * 0.28;
+            double bootThud = Math.sin(2.0 * Math.PI * (145.0 - 70.0 * p) * t) * 11500.0;
+            double gritTap  = lp * 6800.0 * Math.exp(-p * 9.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (bootThud + gritTap) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateDashSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.24f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lpFast = 0.0;
+        double lpSlow = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double noise = Math.random() * 2.0 - 1.0;
+            double cutFast = 0.14 + 0.34 * Math.sin(p * Math.PI);
+            lpFast = lpFast * (1.0 - cutFast) + noise * cutFast;
+            lpSlow = lpSlow * 0.94 + noise * 0.06;
+            // Snappy air-break pop + sweeping wind-tunnel rush
+            double boomPunch = Math.sin(2.0 * Math.PI * (195.0 - 135.0 * Math.pow(p, 0.5)) * t)
+                    * 13500.0 * Math.exp(-p * 10.0);
+            double airWhoosh = (lpFast - lpSlow) * 24000.0
+                    * Math.min(1.0, p * 16.0) * Math.pow(1.0 - p, 1.35);
+            short val = (short) Math.max(-32000, Math.min(32000, boomPunch + airWhoosh));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -1043,6 +1216,13 @@ public class GdxAssets {
 
         sparkParticlesTexture.dispose();
         burnParticlesTexture.dispose();
+        splashParticlesTexture.dispose();
+        greaseParticlesTexture.dispose();
+        dustParticlesTexture.dispose();
+        mapSmokeParticlesTexture.dispose();
+        menuBeaconTexture.dispose();
+        dashConeTexture.dispose();
+        dashTrailTexture.dispose();
         gameLogoTexture.dispose();
         uiPanelFillTexture.dispose();
         uiPanelBorderTexture.dispose();
@@ -1059,6 +1239,7 @@ public class GdxAssets {
         iconOptionsTexture.dispose();
         iconExitTexture.dispose();
         iconInfoTexture.dispose();
+        iconSpeedBootsTexture.dispose();
         transitionCloudTexture.dispose();
 
         shutterDoorTexture.dispose();

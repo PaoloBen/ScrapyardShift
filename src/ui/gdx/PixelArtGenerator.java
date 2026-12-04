@@ -236,6 +236,61 @@ public class PixelArtGenerator {
         return pm;
     }
 
+    public static Pixmap buildSpeedBootsIcon() {
+        // 48x48 (24x24 logical grid scaled 2x) Pneumatic Speed Boots shop icon
+        Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);
+        Map<Character, Color> bootPal = Map.ofEntries(
+                Map.entry('O', new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f)), // Warm charcoal outline
+                Map.entry('G', Color.valueOf("1EBE78")), // Emerald boot mid
+                Map.entry('H', Color.valueOf("6CF2A8")), // Mint highlight
+                Map.entry('S', Color.valueOf("0F5E4D")), // Hue-shifted deep teal shade
+                Map.entry('M', Color.valueOf("8FA0B5")), // Steel toe / collar mid
+                Map.entry('L', Color.valueOf("DCE4EC")), // Steel specular highlight
+                Map.entry('D', Color.valueOf("2C323D")), // Treaded rubber sole
+                Map.entry('Y', Color.valueOf("FBC531")), // Golden wing mid
+                Map.entry('W', Color.valueOf("FFF5B8")), // Wing tip highlight
+                Map.entry('A', Color.valueOf("D97B12")), // Wing warm amber shade
+                Map.entry('C', Color.valueOf("28E0FF"))  // Cyan pneumatic piston core
+        );
+        String[] grid = {
+                "........................",
+                "........................",
+                "........OOOOOOOOO.......",
+                ".......OLLLLMMMMMO......",
+                "..OOOOOOOHGGGGGGSO......",
+                ".OWWWYYOOHGGGGGGSO......",
+                ".OYYYYAAOHGGGGGGSO......",
+                "..OOYAAAOHGGGCCGSO......",
+                ".OWWWYYOOHGGGCCGSO......",
+                "..OYYYAAOHGGGGGGSO......",
+                "...OOAAAOHGGGGGGSO......",
+                ".....OOOOHGGGGGGSOO.....",
+                ".......OOHGGGGGGGOOO....",
+                ".......OOHGGGGGGGLLMO...",
+                ".......OOHGGGGGGLLMMMO..",
+                ".......OOGGGGGGGMMMMMO..",
+                ".......OOSGGGGGSSSSSMO..",
+                ".......OOCSSSSSSSSSSSO..",
+                ".......OOCODDDDDDDDDDO..",
+                ".......OODDDDDDDDDDDDO..",
+                ".......OODDOODDOODDDDO..",
+                "........OOOOOOOOOOOOO...",
+                "........................",
+                "........................"
+        };
+        for (int r = 0; r < grid.length; r++) {
+            String row = grid[r];
+            for (int c = 0; c < row.length(); c++) {
+                Color col = bootPal.get(row.charAt(c));
+                if (col != null) {
+                    pm.setColor(col);
+                    pm.fillRectangle(c * 2, r * 2, 2, 2);
+                }
+            }
+        }
+        return pm;
+    }
+
     public static Pixmap buildCurrencyIcon() {
         Pixmap pm = new Pixmap(16, 16, Pixmap.Format.RGBA8888);
         // Gold pixel coin with crisp outline & embossed credit bar
@@ -1329,78 +1384,356 @@ public class PixelArtGenerator {
         return pm;
     }
 
+    public static Pixmap buildSplashParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 aqua-blue splash frames (Chem Leaking + Washer)
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color deep  = Color.valueOf("0A6E9C");
+        Color aqua  = Color.valueOf("18D6F0");
+        Color light = Color.valueOf("8CF7FF");
+        Color foam  = Color.valueOf("EDFEFF");
+
+        // Frame 0: Crisp bursting splash droplet cluster
+        pm.setColor(deep);  pm.fillRectangle(4, 4, 8, 8);
+        pm.setColor(aqua);  pm.fillRectangle(4, 4, 8, 6); pm.fillRectangle(2, 6, 2, 4); pm.fillRectangle(12, 6, 2, 4);
+        pm.setColor(light); pm.fillRectangle(6, 4, 4, 4);
+        pm.setColor(foam);  pm.fillRectangle(6, 4, 2, 2);
+
+        // Frame 1: Expanding water splash ring
+        int f1 = 16;
+        pm.setColor(deep);  pm.fillRectangle(2, f1 + 6, 12, 6); pm.fillRectangle(6, f1 + 2, 4, 12);
+        pm.setColor(aqua);  pm.fillRectangle(2, f1 + 6, 12, 4); pm.fillRectangle(6, f1 + 2, 4, 10);
+        pm.setColor(light); pm.fillRectangle(4, f1 + 4, 2, 2); pm.fillRectangle(10, f1 + 4, 2, 2);
+        pm.setColor(foam);  pm.fillRectangle(6, f1 + 6, 4, 2);
+
+        // Frame 2: Scattered droplets
+        int f2 = 32;
+        pm.setColor(aqua);
+        pm.fillRectangle(2, f2 + 4, 4, 4); pm.fillRectangle(10, f2 + 2, 4, 4);
+        pm.fillRectangle(6, f2 + 10, 4, 4);
+        pm.setColor(foam);
+        pm.fillRectangle(2, f2 + 4, 2, 2); pm.fillRectangle(10, f2 + 2, 2, 2);
+
+        // Frame 3: Tiny fading mist bead
+        int f3 = 48;
+        pm.setColor(aqua); pm.fillRectangle(6, f3 + 6, 4, 4);
+        pm.setColor(foam); pm.fillRectangle(6, f3 + 6, 2, 2);
+        return pm;
+    }
+
+    public static Pixmap buildGreaseParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 brown grease/dirt splatter frames (Dirty Bottle + Greasy Box)
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color dark  = Color.valueOf("2E1C0F");
+        Color brown = Color.valueOf("6E4524");
+        Color mud   = Color.valueOf("9C6A3C");
+        Color glint = Color.valueOf("C99B63");
+
+        // Frame 0: Thick glossy grease glob
+        pm.setColor(dark);  pm.fillRectangle(4, 4, 8, 8); pm.fillRectangle(2, 6, 12, 4);
+        pm.setColor(brown); pm.fillRectangle(4, 4, 8, 6);
+        pm.setColor(mud);   pm.fillRectangle(6, 4, 4, 4);
+        pm.setColor(glint); pm.fillRectangle(6, 4, 2, 2);
+
+        // Frame 1: Splattered dirt clod
+        int f1 = 16;
+        pm.setColor(dark);  pm.fillRectangle(2, f1 + 6, 10, 6); pm.fillRectangle(6, f1 + 2, 6, 10);
+        pm.setColor(brown); pm.fillRectangle(4, f1 + 6, 8, 4); pm.fillRectangle(6, f1 + 4, 4, 6);
+        pm.setColor(mud);   pm.fillRectangle(6, f1 + 4, 2, 2); pm.fillRectangle(10, f1 + 8, 2, 2);
+
+        // Frame 2: Breaking crumbs & oil drops
+        int f2 = 32;
+        pm.setColor(dark);  pm.fillRectangle(2, f2 + 4, 4, 4); pm.fillRectangle(10, f2 + 8, 4, 4);
+        pm.setColor(brown); pm.fillRectangle(2, f2 + 4, 2, 2); pm.fillRectangle(10, f2 + 8, 2, 2);
+        pm.setColor(mud);   pm.fillRectangle(6, f2 + 2, 4, 4);
+
+        // Frame 3: Fading dirt speck
+        int f3 = 48;
+        pm.setColor(dark);  pm.fillRectangle(6, f3 + 6, 4, 4);
+        pm.setColor(brown); pm.fillRectangle(6, f3 + 6, 2, 2);
+        return pm;
+    }
+
+    public static Pixmap buildDustParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 item bounce/roll dust puff frames (2x2 pixel blocks)
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color dark  = Color.valueOf("596270");
+        Color mid   = Color.valueOf("9AA4B2");
+        Color light = Color.valueOf("DCE2EA");
+        Color bright = Color.valueOf("F2F5F8");
+
+        // Frame 0: Compact impact dust burst
+        pm.setColor(dark);   pm.fillRectangle(4, 6, 8, 6);  pm.fillRectangle(6, 4, 4, 10);
+        pm.setColor(mid);    pm.fillRectangle(4, 4, 8, 6);
+        pm.setColor(light);  pm.fillRectangle(6, 4, 4, 4);
+        pm.setColor(bright); pm.fillRectangle(6, 4, 2, 2);
+
+        // Frame 1: Expanding cloud puff
+        int f1 = 16;
+        pm.setColor(dark);   pm.fillRectangle(2, f1 + 6, 12, 6); pm.fillRectangle(4, f1 + 4, 8, 10);
+        pm.setColor(mid);    pm.fillRectangle(2, f1 + 4, 10, 6); pm.fillRectangle(4, f1 + 2, 6, 8);
+        pm.setColor(light);  pm.fillRectangle(4, f1 + 4, 6, 4);
+
+        // Frame 2: Breaking wisps
+        int f2 = 32;
+        pm.setColor(mid);
+        pm.fillRectangle(2, f2 + 6, 4, 4); pm.fillRectangle(10, f2 + 4, 4, 4); pm.fillRectangle(6, f2 + 10, 4, 4);
+        pm.setColor(light);
+        pm.fillRectangle(2, f2 + 6, 2, 2); pm.fillRectangle(10, f2 + 4, 2, 2);
+
+        // Frame 3: Tiny fading dust speck
+        int f3 = 48;
+        pm.setColor(mid);   pm.fillRectangle(6, f3 + 6, 4, 4);
+        pm.setColor(light); pm.fillRectangle(6, f3 + 6, 2, 2);
+        return pm;
+    }
+
+    public static Pixmap buildMapSmokeParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 Island 2 industrial smokestack puffs (2x2 pixel blocks)
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color out   = Color.valueOf("141018");
+        Color dark  = Color.valueOf("57606F");
+        Color mid   = Color.valueOf("8A94A3");
+        Color light = Color.valueOf("CFD6DF");
+
+        // Frame 0: Dense fresh soot puff
+        pm.setColor(out);   pm.fillRectangle(4, 4, 8, 10); pm.fillRectangle(2, 6, 12, 6);
+        pm.setColor(dark);  pm.fillRectangle(4, 6, 8, 6);
+        pm.setColor(mid);   pm.fillRectangle(4, 6, 6, 4);
+        pm.setColor(light); pm.fillRectangle(6, 6, 2, 2);
+
+        // Frame 1: Billowing mid-rise smoke
+        int f1 = 16;
+        pm.setColor(out);   pm.fillRectangle(2, f1 + 4, 12, 8); pm.fillRectangle(4, f1 + 2, 8, 12);
+        pm.setColor(dark);  pm.fillRectangle(4, f1 + 6, 8, 6);
+        pm.setColor(mid);   pm.fillRectangle(4, f1 + 4, 8, 6);
+        pm.setColor(light); pm.fillRectangle(4, f1 + 4, 4, 4);
+
+        // Frame 2: Thinning lighter plume
+        int f2 = 32;
+        pm.setColor(dark);  pm.fillRectangle(2, f2 + 6, 12, 6); pm.fillRectangle(4, f2 + 4, 8, 8);
+        pm.setColor(mid);   pm.fillRectangle(4, f2 + 4, 8, 6);
+        pm.setColor(light); pm.fillRectangle(4, f2 + 4, 6, 4);
+
+        // Frame 3: Dispersing wisp
+        int f3 = 48;
+        pm.setColor(mid);
+        pm.fillRectangle(2, f3 + 6, 4, 4); pm.fillRectangle(8, f3 + 4, 6, 4); pm.fillRectangle(6, f3 + 10, 4, 2);
+        pm.setColor(light);
+        pm.fillRectangle(8, f3 + 4, 4, 2);
+        return pm;
+    }
+
+    public static Pixmap buildMenuBeaconSprite() {
+        // 24x96 vertical strip: 4 stacked 24x24 frames for the flashing industrial console beacon
+        Pixmap pm = new Pixmap(24, 96, Pixmap.Format.RGBA8888);
+        Color out   = Color.valueOf("141018");
+        Color steel = Color.valueOf("4C5766");
+        Color hiStl = Color.valueOf("7F8FA6");
+        Color[] domeCols = {
+                Color.valueOf("9C3612"), // Frame 0: Dim
+                Color.valueOf("E66A14"), // Frame 1: Rising amber
+                Color.valueOf("FF9F1A"), // Frame 2: Peak flash
+                Color.valueOf("E66A14")  // Frame 3: Cooling amber
+        };
+        Color[] coreCols = {
+                Color.valueOf("C9541C"),
+                Color.valueOf("FFD166"),
+                Color.valueOf("FFFCE0"),
+                Color.valueOf("FFD166")
+        };
+
+        for (int f = 0; f < 4; f++) {
+            int oy = f * 24;
+            // Subtle warm halo on peak frames
+            if (f == 2) {
+                pm.setColor(1f, 0.72f, 0.16f, 0.38f);
+                pm.fillRectangle(2, oy + 2, 20, 14);
+                pm.fillRectangle(4, oy, 16, 16);
+            } else if (f == 1 || f == 3) {
+                pm.setColor(1f, 0.56f, 0.12f, 0.20f);
+                pm.fillRectangle(4, oy + 4, 16, 12);
+            }
+            // Glass dome outline + colored body + inner filament glint
+            pm.setColor(out);
+            pm.fillRectangle(6, oy + 4, 12, 14);
+            pm.fillRectangle(4, oy + 6, 16, 12);
+            pm.setColor(domeCols[f]);
+            pm.fillRectangle(6, oy + 6, 12, 10);
+            pm.setColor(coreCols[f]);
+            pm.fillRectangle(8, oy + 8, 6, 6);
+            if (f == 2) {
+                pm.setColor(Color.WHITE);
+                pm.fillRectangle(10, oy + 8, 4, 4);
+            }
+            // Steel mounting collar anchored cleanly at the bottom (y=16..23)
+            pm.setColor(out);   pm.fillRectangle(2, oy + 16, 20, 8);
+            pm.setColor(steel); pm.fillRectangle(4, oy + 18, 16, 4);
+            pm.setColor(hiStl); pm.fillRectangle(4, oy + 18, 16, 2);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildDashWindConeSprite() {
+        // 48x192 vertical strip: 4 stacked 48x48 frames (2x2 pixel blocks, facing RIGHT; auto-rotates to dash angle)
+        Pixmap pm = new Pixmap(48, 192, Pixmap.Format.RGBA8888);
+        Color coreWhite = new Color(0.96f, 0.99f, 1.00f, 0.90f);
+        Color iceCyan   = new Color(0.72f, 0.94f, 1.00f, 0.72f);
+        Color mistBlue  = new Color(0.45f, 0.82f, 0.98f, 0.42f);
+
+        for (int f = 0; f < 4; f++) {
+            int oy = f * 48;
+            int noseShift = (f == 1 || f == 2) ? 1 : 0; // Subtle forward pressure ripple
+            int ringX = 11 - (f % 2);                   // Secondary compression wave ripple
+
+            for (int ly = 2; ly < 22; ly++) {
+                float dy = (ly - 11.5f) / 9.5f;         // -1..1 from center axis
+                float ady = Math.abs(dy);
+                if (ady > 1.0f) continue;
+
+                // Parabolic Mach-cone nose curving smoothly back from the leading edge
+                int frontX = Math.round(21f + noseShift - (ady * ady) * 15f);
+                int thick = (ady < 0.35f) ? 3 : 2;
+
+                // Soft outer slipstream mist behind the cone rim
+                for (int dx = 0; dx < thick + 2; dx++) {
+                    int lx = frontX - dx;
+                    if (lx < 1 || lx > 22) continue;
+                    Color c;
+                    if (dx == 0) {
+                        c = (ady < 0.58f) ? coreWhite : iceCyan;
+                    } else if (dx == 1) {
+                        c = (ady < 0.45f) ? iceCyan : mistBlue;
+                    } else {
+                        if ((ly + f) % 2 != 0 && dx >= 3) continue; // Airy trailing wisp break
+                        c = mistBlue;
+                    }
+                    pm.setColor(c);
+                    pm.fillRectangle(lx * 2, oy + ly * 2, 2, 2);
+                }
+
+                // Subtle secondary shockwave ring nested inside the cone
+                if (ady < 0.72f) {
+                    int rx = Math.round(ringX - (ady * ady) * 6f);
+                    if (rx >= 2 && rx < frontX - 2 && (ly + f) % 2 == 0) {
+                        pm.setColor(ady < 0.35f ? iceCyan : mistBlue);
+                        pm.fillRectangle(rx * 2, oy + ly * 2, 2, 2);
+                    }
+                }
+            }
+
+            // Crisp horizontal speed-shear wisps peeling off top & bottom cone tips
+            int wispOff = (f * 2) % 4;
+            pm.setColor(iceCyan);
+            pm.fillRectangle((4 - (wispOff / 2)) * 2, oy + 4 * 2, 6, 2);
+            pm.fillRectangle((4 - (wispOff / 2)) * 2, oy + 19 * 2, 6, 2);
+            pm.setColor(mistBlue);
+            pm.fillRectangle((1 + (wispOff / 2)) * 2, oy + 6 * 2, 4, 2);
+            pm.fillRectangle((1 + (wispOff / 2)) * 2, oy + 17 * 2, 4, 2);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildDashWindTrailSprite() {
+        // 24x96 vertical strip: 4 stacked 24x24 frames (2x2 pixel blocks, wind-gust & dust streak)
+        Pixmap pm = new Pixmap(24, 96, Pixmap.Format.RGBA8888);
+        Color bright = new Color(0.95f, 0.99f, 1.00f, 0.88f);
+        Color cyan   = new Color(0.68f, 0.91f, 1.00f, 0.65f);
+        Color mist   = new Color(0.76f, 0.86f, 0.94f, 0.42f);
+
+        // Frame 0: Sharp fresh gust ribbon + curled air swirl
+        pm.setColor(cyan);   pm.fillRectangle(4, 6, 16, 2); pm.fillRectangle(2, 12, 18, 2); pm.fillRectangle(6, 16, 12, 2);
+        pm.setColor(bright); pm.fillRectangle(8, 6, 10, 2); pm.fillRectangle(6, 12, 10, 2);
+        pm.setColor(mist);   pm.fillRectangle(4, 8, 4, 2);  pm.fillRectangle(16, 14, 4, 2);
+
+        // Frame 1: Stretched aerodynamic slipstream streaks
+        int f1 = 24;
+        pm.setColor(mist);   pm.fillRectangle(2, f1 + 6, 18, 2); pm.fillRectangle(4, f1 + 16, 16, 2);
+        pm.setColor(cyan);   pm.fillRectangle(4, f1 + 10, 16, 2); pm.fillRectangle(6, f1 + 6, 10, 2);
+        pm.setColor(bright); pm.fillRectangle(8, f1 + 10, 8, 2);
+
+        // Frame 2: Breaking air-shear wisps
+        int f2 = 48;
+        pm.setColor(cyan); pm.fillRectangle(2, f2 + 8, 8, 2);  pm.fillRectangle(12, f2 + 12, 8, 2);
+        pm.setColor(mist); pm.fillRectangle(6, f2 + 16, 6, 2); pm.fillRectangle(14, f2 + 6, 6, 2);
+
+        // Frame 3: Faint dissipating wind specks
+        int f3 = 72;
+        pm.setColor(mist); pm.fillRectangle(4, f3 + 10, 4, 2); pm.fillRectangle(14, f3 + 12, 4, 2);
+        return pm;
+    }
+
     public static Pixmap buildUiPanelFillSprite() {
-        // 24x24 9-patch (split 6,6,6,6) grayscale panel interior with stepped pixel corners & 3D bevel
-        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
+        // 48x48 9-patch (2x2 pixel blocks, 12px split) clean beveled panel interior
+        Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);
         pm.setColor(new Color(0.86f, 0.86f, 0.86f, 1f));
-        pm.fillRectangle(3, 1, 18, 22);
-        pm.fillRectangle(1, 3, 22, 18);
-        pm.fillRectangle(2, 2, 20, 20);
-        // Subtle top pixel highlight & bottom bevel shade
+        pm.fillRectangle(6, 2, 36, 44);
+        pm.fillRectangle(2, 6, 44, 36);
+        pm.fillRectangle(4, 4, 40, 40);
+        // Clean 2px top highlight & bottom bevel
         pm.setColor(Color.WHITE);
-        pm.fillRectangle(4, 2, 16, 2);
+        pm.fillRectangle(6, 2, 36, 2);
         pm.setColor(new Color(0.68f, 0.68f, 0.68f, 1f));
-        pm.fillRectangle(4, 20, 16, 2);
+        pm.fillRectangle(6, 44, 36, 2);
         return pm;
     }
 
     public static Pixmap buildUiPanelBorderSprite() {
-        // 24x24 9-patch (split 6,6,6,6) crisp hollow pixel border with stepped retro corners
-        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
-        Color dark = new Color(0.08f, 0.08f, 0.10f, 0.92f);
-        // Outer dark pixel contour
+        // 48x48 9-patch (2x2 pixel blocks, 12px split) crisp stepped pixel border
+        Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);
+        Color dark = new Color(0.08f, 0.06f, 0.09f, 0.95f);
+        // Outer 2x2 pixel contour
         pm.setColor(dark);
-        pm.fillRectangle(3, 0, 18, 1); pm.fillRectangle(3, 23, 18, 1);
-        pm.fillRectangle(0, 3, 1, 18); pm.fillRectangle(23, 3, 1, 18);
-        pm.drawPixel(1, 2); pm.drawPixel(2, 1); pm.drawPixel(21, 1); pm.drawPixel(22, 2);
-        pm.drawPixel(1, 21); pm.drawPixel(2, 22); pm.drawPixel(21, 22); pm.drawPixel(22, 21);
+        pm.fillRectangle(6, 0, 36, 2);  pm.fillRectangle(6, 46, 36, 2);
+        pm.fillRectangle(0, 6, 2, 36);  pm.fillRectangle(46, 6, 2, 36);
+        pm.fillRectangle(2, 4, 2, 2);   pm.fillRectangle(4, 2, 2, 2);
+        pm.fillRectangle(42, 2, 2, 2);  pm.fillRectangle(44, 4, 2, 2);
+        pm.fillRectangle(2, 42, 2, 2);  pm.fillRectangle(4, 44, 2, 2);
+        pm.fillRectangle(42, 44, 2, 2); pm.fillRectangle(44, 42, 2, 2);
 
-        // Tintable crisp 2px inner pixel frame
+        // Tintable crisp 2x2 inner pixel border
         pm.setColor(Color.WHITE);
-        pm.fillRectangle(3, 1, 18, 2); pm.fillRectangle(3, 21, 18, 2);
-        pm.fillRectangle(1, 3, 2, 18); pm.fillRectangle(21, 3, 2, 18);
-        pm.drawPixel(2, 2); pm.drawPixel(21, 2); pm.drawPixel(2, 21); pm.drawPixel(21, 21);
+        pm.fillRectangle(6, 2, 36, 2);  pm.fillRectangle(6, 44, 36, 2);
+        pm.fillRectangle(2, 6, 2, 36);  pm.fillRectangle(44, 6, 2, 36);
+        pm.fillRectangle(4, 4, 2, 2);   pm.fillRectangle(42, 4, 2, 2);
+        pm.fillRectangle(4, 42, 2, 2);  pm.fillRectangle(42, 42, 2, 2);
         return pm;
     }
 
     public static Pixmap buildUiHudPanelSprite() {
-        // 24x24 9-patch (split 6,6,6,6) riveted metallic industrial HUD plate
+        // 48x48 9-patch (2x2 pixel blocks, 12px split) clean metallic HUD plate
         Pixmap pm = buildUiPanelFillSprite();
-        pm.setColor(new Color(0.55f, 0.55f, 0.58f, 1f));
-        pm.fillRectangle(4, 4, 2, 2); pm.fillRectangle(18, 4, 2, 2);
-        pm.fillRectangle(4, 18, 2, 2); pm.fillRectangle(18, 18, 2, 2);
-        pm.setColor(Color.WHITE);
-        pm.drawPixel(4, 4); pm.drawPixel(18, 4); pm.drawPixel(4, 18); pm.drawPixel(18, 18);
+        pm.setColor(new Color(0.96f, 0.96f, 0.98f, 1f));
+        pm.fillRectangle(6, 2, 36, 2);
+        pm.fillRectangle(2, 6, 2, 36);
+        pm.setColor(new Color(0.62f, 0.62f, 0.66f, 1f));
+        pm.fillRectangle(6, 44, 36, 2);
+        pm.fillRectangle(44, 6, 2, 36);
         return pm;
     }
 
     public static Pixmap buildUiButtonSprite(boolean hovered) {
-        // 24x24 9-patch (split 6,6,6,6) chunky Minecraft Bedrock / 16-bit arcade button
-        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
-        Color out = new Color(0.08f, 0.10f, 0.12f, 1f);
+        // 48x48 9-patch (2x2 pixel blocks, 12px split) chunky 16-bit arcade button
+        Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);
+        Color out = new Color(0.08f, 0.06f, 0.09f, 1f);
         Color hi  = hovered ? Color.WHITE : new Color(0.98f, 0.98f, 0.98f, 1f);
-        Color mid = hovered ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.82f, 0.82f, 0.82f, 1f);
-        Color sh  = hovered ? new Color(0.72f, 0.72f, 0.72f, 1f) : new Color(0.54f, 0.54f, 0.54f, 1f);
+        Color mid = hovered ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.84f, 0.84f, 0.84f, 1f);
+        Color sh  = hovered ? new Color(0.72f, 0.72f, 0.72f, 1f) : new Color(0.56f, 0.56f, 0.56f, 1f);
 
-        // Stepped pixel outline
         pm.setColor(out);
-        pm.fillRectangle(2, 0, 20, 24);
-        pm.fillRectangle(0, 2, 24, 20);
-        pm.fillRectangle(1, 1, 22, 22);
+        pm.fillRectangle(4, 0, 40, 48);
+        pm.fillRectangle(0, 4, 48, 40);
+        pm.fillRectangle(2, 2, 44, 44);
 
-        // Button face
         pm.setColor(mid);
-        pm.fillRectangle(2, 2, 20, 18);
+        pm.fillRectangle(4, 4, 40, 38);
 
-        // Crisp top-left bevel highlight
         pm.setColor(hi);
-        pm.fillRectangle(2, 2, 20, 2);
-        pm.fillRectangle(2, 2, 2, 17);
+        pm.fillRectangle(4, 4, 40, 4);
+        pm.fillRectangle(4, 4, 4, 36);
 
-        // Chunky 3D bottom press lip (slightly shallower when hovered)
         pm.setColor(sh);
-        pm.fillRectangle(2, hovered ? 19 : 18, 20, hovered ? 3 : 4);
-        pm.fillRectangle(20, 3, 2, 18);
+        pm.fillRectangle(4, hovered ? 40 : 38, 40, hovered ? 4 : 6);
+        pm.fillRectangle(40, 6, 4, 36);
         return pm;
     }
 

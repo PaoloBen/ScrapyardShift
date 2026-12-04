@@ -27,6 +27,21 @@ public class GameController {
     private final List<WorkStation> stations;
     private final List<WasteItem> beltItems;
     private final List<WasteItem> thrownItems = new ArrayList<>();
+    public static class ItemBounceEvent {
+        public final double x, y;
+        public final String itemTag;
+        public final float intensity;
+        public final boolean hitSolid;
+
+        public ItemBounceEvent(double x, double y, String itemTag, float intensity, boolean hitSolid) {
+            this.x = x;
+            this.y = y;
+            this.itemTag = itemTag;
+            this.intensity = intensity;
+            this.hitSolid = hitSolid;
+        }
+    }
+    private final List<ItemBounceEvent> bounceEvents = new ArrayList<>();
     private final List<FloatingText> popups;
     private final List<String> mistakeLog;
     private final model.bot.CleanerBot cleanerBot = new model.bot.CleanerBot(640, 270);
@@ -197,41 +212,82 @@ public class GameController {
         if (botDelivered != null) {
             handleRoute(botDelivered, bays.get(botDelivered.getTargetBin()));
         }
+        if (cleanerBot.getHeldItem() != null && cleanerBot.getHeldItem().isPhysicsActive()) {
+            cleanerBot.getHeldItem().stopProjectile();
+        }
         if (cleanerBot.isForkliftTaskActive() && forkliftState == ForkliftState.IDLE
                 && isNearForklift(cleanerBot.getX(), cleanerBot.getY(), 130) && hasAnyFullBin()) {
             tryDispatchForklift();
         }
 
-        // Update Thrown / Floor Items (Throwing into machines is allowed; throwing into bins is DISABLED!)
+        // Update Thrown / Rolling Floor Items (sub-stepped so fast throws never clip or skip empty stations!)
         Iterator<WasteItem> thrownIt = thrownItems.iterator();
         while (thrownIt.hasNext()) {
             WasteItem item = thrownIt.next();
-            if (item.isAirborne()) {
-                item.updateProjectile();
-                double centerX = item.getX() + 23;
-                double centerY = item.getY() + 23;
+            if (item.isPhysicsActive()) {
+                double impactSpd = item.getSpeed();
+                int subSteps = Math.max(1, (int) Math.ceil(impactSpd / 5.0));
+                boolean bouncedSolid = false;
+                boolean loaded = false;
 
-                if (item.isPlayerThrown()) {
-                    boolean handledByStation = false;
-                    for (WorkStation station : stations) {
-                        if (station.isEmpty() && Math.hypot((station.getX() + 42) - centerX, (station.getY() + 36) - centerY) <= 46) {
-                            if (tryLoadItemIntoStation(item, station)) {
-                                thrownIt.remove();
-                            } else {
-                                item.stopProjectile();
-                                item.setPosition(station.getX() + 18, Math.min(430, station.getY() + 78));
-                            }
-                            handledByStation = true;
+                for (int s = 0; s < subSteps; s++) {
+                    double oldX = item.getX();
+                    double oldY = item.getY();
+                    double nextX = oldX + item.getVx() / subSteps;
+                    double nextY = oldY + item.getVy() / subSteps;
+                    boolean canCatch = item.isPlayerThrown();
+
+                    // 1. Generous swept catch check for empty, working stations BEFORE obstacle bounce
+                    if (canCatch) {
+                        WorkStation catchWs = findCatchingStation(nextX + 23, nextY + 23);
+                        if (catchWs != null && tryLoadItemIntoStation(item, catchWs)) {
+                            item.stopProjectile();
+                            thrownIt.remove();
+                            loaded = true;
                             break;
                         }
                     }
-                    if (handledByStation) continue;
+
+                    // 2. Step X axis & ricochet only when moving INTO a wall or solid obstacle
+                    boolean wasBlockedX = isItemObstacleBlocked(oldX + 23, oldY + 23, 12, item.getZ(), canCatch);
+                    if ((nextX < 18 && item.getVx() < 0) || (nextX > 835 && item.getVx() > 0)) {
+                        item.setPosition(Math.max(18, Math.min(835, nextX)), oldY);
+                        item.bounceX(0.68);
+                        bouncedSolid = true;
+                    } else if (!wasBlockedX && isItemObstacleBlocked(nextX + 23, oldY + 23, 12, item.getZ(), canCatch)) {
+                        item.bounceX(0.64);
+                        bouncedSolid = true;
+                    } else {
+                        item.setPosition(Math.max(18, Math.min(835, nextX)), oldY);
+                    }
+
+                    // 3. Step Y axis & ricochet only when moving INTO a wall or solid obstacle
+                    double curX = item.getX();
+                    boolean wasBlockedY = isItemObstacleBlocked(curX + 23, oldY + 23, 12, item.getZ(), canCatch);
+                    if ((nextY < 52 && item.getVy() < 0) || (nextY > 440 && item.getVy() > 0)) {
+                        item.setPosition(curX, Math.max(52, Math.min(440, nextY)));
+                        item.bounceY(0.68);
+                        bouncedSolid = true;
+                    } else if (!wasBlockedY && isItemObstacleBlocked(curX + 23, nextY + 23, 12, item.getZ(), canCatch)) {
+                        item.bounceY(0.64);
+                        bouncedSolid = true;
+                    } else {
+                        item.setPosition(curX, Math.max(52, Math.min(440, nextY)));
+                    }
+                }
+                if (loaded) continue;
+
+                if (bouncedSolid && impactSpd > 1.2) {
+                    float intensity = (float) Math.min(1.0, impactSpd / 11.0);
+                    bounceEvents.add(new ItemBounceEvent(item.getX() + 23, item.getY() + 23, item.getDisplayTag(), intensity, true));
                 }
 
-                item.setPosition(
-                        Math.max(18, Math.min(835, item.getX())),
-                        Math.max(52, Math.min(440, item.getY()))
-                );
+                // 4. Step vertical arc, floor bounce, & rolling friction
+                double floorImpact = item.stepVerticalPhysics();
+                if (floorImpact > 1.45) {
+                    float intensity = (float) Math.min(1.0, floorImpact / 7.5);
+                    bounceEvents.add(new ItemBounceEvent(item.getX() + 23, item.getY() + 23, item.getDisplayTag(), intensity, false));
+                }
             } else {
                 double cx = item.getX() + 23;
                 double cy = item.getY() + 23;
@@ -695,15 +751,32 @@ public class GameController {
         double px = actor.getX();
         double py = actor.getY();
         actor.setHeldItem(null);
-        held.setPosition(px - 23, py - 23);
+        held.setPosition(Math.max(20.0, Math.min(833.0, px - 23.0)), Math.max(54.0, Math.min(438.0, py - 23.0)));
 
-        double speed = 10.5 + (Math.max(0f, Math.min(1f, chargeRatio)) * 11.5);
+        double speed = 8.5 + (Math.max(0f, Math.min(1f, chargeRatio)) * 11.0);
         held.launch(actor.getThrowDx() * speed, actor.getThrowDy() * speed);
         thrownItems.add(held);
 
         String tag = (chargeRatio >= 0.7f) ? "POWER THROW!" : "THROW!";
         popups.add(new FloatingText(tag, px - 25, py - 28, chargeRatio >= 0.7f ? Color.ORANGE : Color.WHITE));
         lastFeedback = "Threw " + held.getDisplayTag() + "! (Note: Bins require walk-up drop-off!)";
+    }
+
+    public void quickThrowHeldItem(Player actor) {
+        if (inLockerRoom || gameOver || gameWon || shiftVictoryPending) return;
+        WasteItem held = actor.getHeldItem();
+        if (held == null) return;
+
+        double px = actor.getX();
+        double py = actor.getY();
+        actor.setHeldItem(null);
+        held.setPosition(Math.max(20.0, Math.min(833.0, px - 23.0)), Math.max(54.0, Math.min(438.0, py - 23.0)));
+
+        held.launchFlat(actor.getThrowDx() * 6.8, actor.getThrowDy() * 6.8);
+        thrownItems.add(held);
+
+        popups.add(new FloatingText("TOSS!", px - 20, py - 28, Color.WHITE));
+        lastFeedback = "Tossed " + held.getDisplayTag() + "! Hold Action for a long curved throw.";
     }
 
     public void interact() {
@@ -733,7 +806,7 @@ public class GameController {
                 return;
             }
 
-            throwHeldItem(actor, 0.25f);
+            quickThrowHeldItem(actor);
             return;
         }
 
@@ -752,6 +825,7 @@ public class GameController {
         }
         if (closestFloor != null) {
             thrownItems.remove(closestFloor);
+            closestFloor.stopProjectile();
             actor.setHeldItem(closestFloor);
             popups.add(new FloatingText("Picked up: " + closestFloor.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
             lastFeedback = "Picked up " + closestFloor.getDisplayTag() + " off the floor!";
@@ -1156,5 +1230,160 @@ public class GameController {
     public void setInLockerRoom(boolean inLockerRoom) { this.inLockerRoom = inLockerRoom; }
     public boolean isGameOver() { return gameOver; }
     public boolean isGameWon() { return gameWon; }
+    private WorkStation findCatchingStation(double cx, double cy) {
+        for (WorkStation ws : stations) {
+            if (ws.isEmpty() && !ws.isBroken()
+                    && circleIntersectsRect(cx, cy, 16, ws.getX() + 2, ws.getY() + 2, 80, 68)) {
+                return ws;
+            }
+        }
+        return null;
+    }
+
+    private boolean isItemObstacleBlocked(double cx, double cy, double radius, double zHeight, boolean ignoreEmptyWorkingStations) {
+        // Any airborne throw sails cleanly over the conveyor belt; only floor rolls bump its rails
+        if (zHeight < 3.0) {
+            boolean horizontal = Math.abs(beltEndX - beltStartX) >= Math.abs(beltEndY - beltStartY);
+            if (horizontal) {
+                double minX = Math.min(beltStartX, beltEndX) - 6;
+                double maxX = Math.max(beltStartX, beltEndX) + 50;
+                if (circleIntersectsRect(cx, cy, radius, minX, beltStartY - 8, maxX - minX, 56)) return true;
+            } else {
+                double minY = Math.min(beltStartY, beltEndY) - 6;
+                double maxY = Math.max(beltStartY, beltEndY) + 50;
+                if (circleIntersectsRect(cx, cy, radius, beltStartX - 8, minY, 56, maxY - minY)) return true;
+            }
+        }
+        if (circleIntersectsRect(cx, cy, radius, beltEndX - 14, beltEndY - 10, 74, 66)) return true;
+        for (WorkStation ws : stations) {
+            if (ignoreEmptyWorkingStations && ws.isEmpty() && !ws.isBroken()) continue;
+            if (circleIntersectsRect(cx, cy, radius, ws.getX() + 4, ws.getY() + 6, 76, 62)) return true;
+        }
+        if (forkliftState == ForkliftState.IDLE) {
+            if (circleIntersectsRect(cx, cy, radius, forkliftX + 6, forkliftY + 8, 80, 58)) return true;
+        }
+        for (StorageBay bay : bays.values()) {
+            if (!bay.isBeingHauled() && circleIntersectsRect(cx, cy, radius, bay.getX() + 4, bay.getY() + 8, 80, 60)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static class ThrowPoint {
+        public final float x, y, z;
+        public final boolean bounce;
+        public ThrowPoint(float x, float y, float z, boolean bounce) {
+            this.x = x; this.y = y; this.z = z; this.bounce = bounce;
+        }
+    }
+
+    public static class ThrowPreview {
+        public final List<ThrowPoint> points;
+        public final WorkStation caughtStation;
+        public final float endX, endY;
+        public ThrowPreview(List<ThrowPoint> points, WorkStation caughtStation, float endX, float endY) {
+            this.points = points;
+            this.caughtStation = caughtStation;
+            this.endX = endX;
+            this.endY = endY;
+        }
+    }
+
+    // Checks if a straight short tap-throw will land cleanly inside an empty working machine
+    public WorkStation predictQuickThrowStation(Player actor) {
+        double x = Math.max(20.0, Math.min(833.0, actor.getX() - 23.0));
+        double y = Math.max(54.0, Math.min(438.0, actor.getY() - 23.0));
+        double vx = actor.getThrowDx() * 6.8;
+        double vy = actor.getThrowDy() * 6.8;
+        double z = 5.0;
+        double vz = 0.0;
+
+        for (int tick = 1; tick <= 16; tick++) {
+            double nextX = x + vx;
+            double nextY = y + vy;
+            WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0);
+            if (ws != null) return ws;
+            if ((nextX < 18 && vx < 0) || (nextX > 835 && vx > 0)
+                    || (nextY < 52 && vy < 0) || (nextY > 440 && vy > 0)) return null;
+            if (!isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true)
+                    && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true)) return null;
+            x = nextX;
+            y = nextY;
+            if (z > 0.0) {
+                vz -= 0.50;
+                z = Math.max(0.0, z + vz);
+                vx *= 0.985;
+                vy *= 0.985;
+            } else {
+                vx *= 0.91;
+                vy *= 0.91;
+                if (Math.hypot(vx, vy) <= 2.0) return null;
+            }
+        }
+        return null;
+    }
+
+    // Predicts ONLY the first curved flight arc (stops on machine catch, wall/obstacle hit, or first floor touchdown)
+    public ThrowPreview predictThrowTrajectory(Player actor, float chargeRatio) {
+        List<ThrowPoint> pts = new ArrayList<>(20);
+        double clamped = Math.max(0f, Math.min(1f, chargeRatio));
+        double x = Math.max(20.0, Math.min(833.0, actor.getX() - 23.0));
+        double y = Math.max(54.0, Math.min(438.0, actor.getY() - 23.0));
+        double speed = 8.5 + (clamped * 11.0);
+        double vx = actor.getThrowDx() * speed;
+        double vy = actor.getThrowDy() * speed;
+        double z = 12.0;
+        double vz = 3.2 + (clamped * 3.0);
+
+        for (int tick = 1; tick <= 40; tick++) {
+            int subSteps = Math.max(1, (int) Math.ceil(Math.hypot(vx, vy) / 5.0));
+            for (int s = 0; s < subSteps; s++) {
+                double nextX = x + vx / subSteps;
+                double nextY = y + vy / subSteps;
+
+                WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0);
+                if (ws != null) {
+                    pts.add(new ThrowPoint((float) (ws.getX() + 42.0), (float) (ws.getY() + 36.0), (float) z, false));
+                    return new ThrowPreview(pts, ws, (float) (ws.getX() + 42.0), (float) (ws.getY() + 36.0));
+                }
+
+                boolean hitWall = (nextX < 18 && vx < 0) || (nextX > 835 && vx > 0)
+                        || (nextY < 52 && vy < 0) || (nextY > 440 && vy > 0);
+                boolean hitObs = !isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true)
+                        && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true);
+                if (hitWall || hitObs) {
+                    pts.add(new ThrowPoint((float) (x + 23.0), (float) (y + 23.0), (float) z, false));
+                    return new ThrowPreview(pts, null, (float) (x + 23.0), (float) (y + 23.0));
+                }
+
+                x = nextX;
+                y = nextY;
+            }
+
+            vz -= 0.50;
+            z += vz;
+            vx *= 0.985;
+            vy *= 0.985;
+
+            if (z <= 0.0) {
+                pts.add(new ThrowPoint((float) (x + 23.0), (float) (y + 23.0), 0f, false));
+                break;
+            }
+
+            if (tick % 2 == 0) {
+                pts.add(new ThrowPoint((float) (x + 23.0), (float) (y + 23.0), (float) z, false));
+            }
+        }
+        return new ThrowPreview(pts, null, (float) (x + 23.0), (float) (y + 23.0));
+    }
+
+    public List<ItemBounceEvent> consumeBounceEvents() {
+        if (bounceEvents.isEmpty()) return Collections.emptyList();
+        List<ItemBounceEvent> out = new ArrayList<>(bounceEvents);
+        bounceEvents.clear();
+        return out;
+    }
+
     public List<WasteItem> getThrownItems() { return thrownItems; }
 }

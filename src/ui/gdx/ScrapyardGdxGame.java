@@ -79,6 +79,39 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private float mouseX = -1, mouseY = -1;
     private int toastTimer = 180;
     private String lastSeenFeedback = "";
+    private static final float HUD_TICKET_POP = 0.36f;
+    private static final float HUD_TICKET_SHRINK = 0.20f;
+    private final List<HudTicketVisual> hudTickets = new ArrayList<>();
+    private final com.badlogic.gdx.math.Matrix4 hudTicketMatrix = new com.badlogic.gdx.math.Matrix4();
+
+    private static class HudTicketVisual {
+        final WasteItem item;
+        String displayTag;
+        Color headerCol;
+        float x, targetX;
+        float animTimer = 0f;
+        boolean removing = false;
+
+        HudTicketVisual(WasteItem item, float x, Color headerCol) {
+            this.item = item;
+            this.displayTag = item.getDisplayTag();
+            this.headerCol = headerCol;
+            this.x = x;
+            this.targetX = x;
+        }
+
+        float getScale() {
+            if (!removing) {
+                if (animTimer >= HUD_TICKET_POP) return 1f;
+                float p = Math.max(0f, animTimer / HUD_TICKET_POP);
+                float c1 = 1.65f;
+                float c3 = c1 + 1f;
+                return Math.max(0f, 1f + c3 * (float) Math.pow(p - 1f, 3) + c1 * (float) Math.pow(p - 1f, 2));
+            }
+            float p = Math.max(0f, animTimer / HUD_TICKET_SHRINK);
+            return p * p;
+        }
+    }
     private final List<Rectangle> activeUiButtons = new ArrayList<>();
     private final java.util.Map<StationType, Long> activeStationSfxIds = new java.util.EnumMap<>(StationType.class);
     private final java.util.Map<StationType, Boolean> prevStationFinished = new java.util.EnumMap<>(StationType.class);
@@ -173,17 +206,35 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private static final int MAX_VICTORY_COINS = 85; // Keeps 80k+ payouts buttery smooth at 60 FPS
     private final List<ConfettiPiece> confetti = new ArrayList<>();
     private final List<VictoryCoin> victoryCoins = new ArrayList<>();
+    private enum ParticleKind { SPARK, BURN, SPLASH, GREASE, DUST, DASH_WIND }
     private final List<FxParticle> fxParticles = new ArrayList<>();
     private float sparkEmitTimer = 0f;
+    private float washerSplashTimer = 0f;
     private float emberEmitTimer = 0f;
+    private float rollTrailTimer = 0f;
+    private float itemBounceSfxCooldown = 0f;
+
+    // Per-player dash angle & trail timers (supports both P1 & P2 in Co-Op)
+    private final float[] prevPlayerX = { -1f, -1f };
+    private final float[] prevPlayerY = { -1f, -1f };
+    private final float[] playerDashAngle = { 0f, 0f };
+    private final float[] playerDashAnimTime = { 0f, 0f };
+    private final float[] dashTrailEmitTimer = { 0f, 0f };
+    private final boolean[] prevPlayerDashing = { false, false };
+    private final float[] prevWalkCos = { 1f, 1f };
 
     private static class FxParticle {
         float x, y, vx, vy, gravity;
         float age, life, size;
-        boolean burn;
+        float angle;
+        ParticleKind kind;
         boolean flipX;
 
-        FxParticle(float x, float y, float vx, float vy, float gravity, float life, float size, boolean burn) {
+        FxParticle(float x, float y, float vx, float vy, float gravity, float life, float size, ParticleKind kind) {
+            this(x, y, vx, vy, gravity, life, size, kind, 0f);
+        }
+
+        FxParticle(float x, float y, float vx, float vy, float gravity, float life, float size, ParticleKind kind, float angle) {
             this.x = x;
             this.y = y;
             this.vx = vx;
@@ -191,7 +242,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             this.gravity = gravity;
             this.life = life;
             this.size = size;
-            this.burn = burn;
+            this.kind = kind;
+            this.angle = angle;
             this.flipX = Math.random() < 0.5;
         }
     }
@@ -253,10 +305,38 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private static final String[] MENU_TIPS = {
             "Welcome to Scrapyard Shift!",
             "Tip: Hold Action to charge-throw scrap into machines!",
-            "Tip: Wake the sleeping forklift driver once a bin has 4+ items!",
+            "Tip: Quick-tap Action for a flat toss, or hold for an arc!",
+            "Tip: Processed scrap is worth 4x Haul value when sorted!",
+            "Tip: Wake up the sleeping forklift driver once a bin has 4+ items!",
+            "Tip: Walk up to Bins to sort. Throwing into them won't work!",
+            "Tip: Aimed at an empty machine? Watch for the green lock-on!",
+            "Tip: Wrong items break machines. Interact to repair them!",
+            "Tip: Don't let scrap reach the incinerator or you lose -5% HP!",
+            "Tip: Conveyor speed ramps up 4x across every 5:00 shift!",
             "Tip: Upgrade CleanerBot in the Shop to automate your shift!",
+            "Tip: CleanerBot Lv.4 runs machines; Lv.7 wakes the forklift!",
+            "Tip: Shop upgrades activate right after your current shift!",
+            "Tip: Controllers are supported!",
+            "Tip: Customize your operator anytime from the Map or the ingame HUD!",
             "Tip: Press F11 anytime to toggle Borderless Fullscreen!"
     };
+
+    private static final float MENU_TIP_INTERVAL = 9.0f; // Slower tip rotation (9s)
+    private static final float MENU_TIP_SHRINK = 0.20f;  // Shrink-out duration
+    private static final float MENU_TIP_POP = 0.36f;     // Bouncy pop-in duration
+    private float menuTipTimer = MENU_TIP_POP;
+    private int menuTipIndex = 0;
+    private final com.badlogic.gdx.math.Matrix4 menuTipMatrix = new com.badlogic.gdx.math.Matrix4();
+    private final float[] lightConeVerts = new float[20];
+
+    // Main Menu Hover Icon Animation State
+    private float playIconPhase = 0f;
+    private float playIconOffsetX = 0f;
+    private float exitIconPhase = 0f;
+    private float exitIconOffsetX = 0f;
+    private float optionsGearAngle = 0f;
+    private float optionsGearVel = 0f;
+    private float optionsGearSpinTimer = 0f;
 
     private enum ConfirmAction { NONE, LOAD_SLOT, SAVE_OVERWRITE, DELETE_SLOT }
     private ConfirmAction pendingConfirmAction = ConfirmAction.NONE;
@@ -269,10 +349,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private int sawHitsRemaining = 3;
     private final float[] plasmaHeat = { 0.85f, 0.90f, 0.80f };
 
-    // Clean 3-Button Main Menu (Play -> Mode Select -> Saves/Customize/World Map)
-    private final Rectangle btnMenuPlay    = new Rectangle(62, 200, 256, 54);
-    private final Rectangle btnMenuOptions = new Rectangle(62, 274, 256, 54);
-    private final Rectangle btnMenuQuit    = new Rectangle(62, 348, 256, 54);
+    // Clean 3-Button Main Menu (centered at x=186 inside the 38..334 console)
+    private final Rectangle btnMenuPlay    = new Rectangle(58, 200, 256, 54);
+    private final Rectangle btnMenuOptions = new Rectangle(58, 274, 256, 54);
+    private final Rectangle btnMenuQuit    = new Rectangle(58, 348, 256, 54);
+    private final Rectangle btnMenuTip     = new Rectangle(355, 430, 510, 52);
 
     // Mode Select Modal (Singleplayer vs Co-Op)
     private final Rectangle btnModeSingle = new Rectangle(190, 185, 240, 145);
@@ -858,7 +939,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     playSfx(assets.sfxGrab, 1.0f);
                 }
             } else {
-                float power = Math.max(0.22f, throwCharge[playerIdx]);
+                float power = throwCharge[playerIdx];
                 controller.throwHeldItem(p, power);
                 playSfx(assets.sfxThrow, 0.85f + power * 0.4f);
             }
@@ -939,6 +1020,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void startBlastDoorTransition(Runnable midPointAction) {
         resetAllThrowCharges();
         fxParticles.clear();
+        uiNavActive = false;
+        resetAllThrowCharges();
+        fxParticles.clear();
+        hudTickets.clear();
+        prevPlayerX[0] = prevPlayerX[1] = -1f;
+        prevPlayerDashing[0] = prevPlayerDashing[1] = false;
+        prevWalkCos[0] = prevWalkCos[1] = 1f;
         uiNavActive = false;
         uiNavTarget = null;
         doorTransitionActive = true;
@@ -1028,6 +1116,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 screenState = ScreenState.OPTIONS;
             } else if (btnMenuQuit.contains(mx, my)) {
                 screenState = ScreenState.EXIT_CONFIRM;
+            } else if (btnMenuTip.contains(mx, my)) {
+                if (menuTipTimer >= 0.15f && menuTipTimer < MENU_TIP_INTERVAL - MENU_TIP_SHRINK) {
+                    menuTipTimer = MENU_TIP_INTERVAL - MENU_TIP_SHRINK;
+                }
             }
             return;
         }
@@ -2307,6 +2399,46 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void updateGameLoop() {
         menuAnimTick += 0.16f;
+        if (screenState == ScreenState.MAIN_MENU) {
+            float dtMenu = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+            menuTipTimer += dtMenu;
+            if (menuTipTimer >= MENU_TIP_INTERVAL) {
+                menuTipTimer -= MENU_TIP_INTERVAL;
+                menuTipIndex = (menuTipIndex + 1) % MENU_TIPS.length;
+            }
+
+            // Play Icon: smooth slide right & back on hover
+            if (isHovered(btnMenuPlay) || (uiNavActive && sameRect(uiNavTarget, btnMenuPlay))) {
+                playIconPhase += dtMenu * 5.2f;
+                playIconOffsetX = 7.0f * 0.5f * (1f - (float) Math.cos(playIconPhase));
+            } else {
+                playIconPhase = 0f;
+                playIconOffsetX += (0f - playIconOffsetX) * Math.min(1f, dtMenu * 14f);
+            }
+
+            // Options Gear: dynamic flick-spin (fast burst -> coasts slow -> flicks again)
+            if (isHovered(btnMenuOptions) || (uiNavActive && sameRect(uiNavTarget, btnMenuOptions))) {
+                optionsGearSpinTimer -= dtMenu;
+                if (optionsGearSpinTimer <= 0f) {
+                    optionsGearVel = 540f; // Fast initial flick (deg/sec)
+                    optionsGearSpinTimer = 1.15f;
+                }
+            } else {
+                optionsGearSpinTimer = 0f; // Ready to flick immediately on next hover
+            }
+            optionsGearAngle = (optionsGearAngle - optionsGearVel * dtMenu) % 360f;
+            optionsGearVel *= (float) Math.pow(0.055, dtMenu);
+            if (optionsGearVel < 2f) optionsGearVel = 0f;
+
+            // Exit Icon: same motion as Play, lower intensity & faster frequency
+            if (isHovered(btnMenuQuit) || (uiNavActive && sameRect(uiNavTarget, btnMenuQuit))) {
+                exitIconPhase += dtMenu * 10.5f;
+                exitIconOffsetX = 3.5f * 0.5f * (1f - (float) Math.cos(exitIconPhase));
+            } else {
+                exitIconPhase = 0f;
+                exitIconOffsetX += (0f - exitIconOffsetX) * Math.min(1f, dtMenu * 16f);
+            }
+        }
         controls.pollControllers(controller.isCoopMode());
         syncStationAudio();
 
@@ -2456,7 +2588,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (screenState != ScreenState.PLAYING) return;
 
-        updateFxParticles(Math.min(0.05f, Gdx.graphics.getDeltaTime()));
+        float dtStage = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+        updateFxParticles(dtStage);
+        updateHudTickets(dtStage);
 
         int speedStage = controller.getTimerSpeedStage();
         beltAnimOffset = (beltAnimOffset + 1 + speedStage) % 24;
@@ -2739,8 +2873,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // 2. Five Sculpted Organic Islands + Towering Landmarks + Ground-Verified Biome Props
         float[] propRelX = { 96f, 152f, 214f, 286f, 352f, 404f, 132f, 248f, 344f };
         float[] propRelY = { 256f, 282f, 266f, 276f, 258f, 294f, 336f, 342f, 334f };
-        Texture smokeBrush = assets.mapPathBrushTexture;
-
         for (int b = 0; b < 5; b++) {
             float islandWorldX = 70f + b * 550f;
             float bx = islandWorldX - mapCameraX;
@@ -2759,8 +2891,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 drawBox(dockX + 46f - lap, dockY + 49f, 16f, 2f, new Color(0.35f, 0.80f, 1f, 0.65f), Color.CLEAR);
             }
 
-            // Animated rising smoke puffs behind/above Island 2's 3 industrial smokestacks
-            if (b == 1) {
+            // Animated rising smoke sprite puffs behind/above Island 2's 3 industrial smokestacks
+            if (b == 1 && assets.mapSmokeFrames != null && assets.mapSmokeFrames.length > 0) {
                 float[] stackX = { bx + 168f, bx + 328f, bx + 352f };
                 float[] stackY = { 124f, 100f, 124f };
                 for (int s = 0; s < stackX.length; s++) {
@@ -2768,15 +2900,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                         float phase = (menuAnimTick * 0.042f + s * 0.29f + k * 0.25f) % 1.0f;
                         float sx = stackX[s] + phase * 24f + (float) Math.sin(phase * 6.28f + s) * 3.5f;
                         float sy = stackY[s] - 4f - phase * 46f;
-                        float sz = 11f + phase * 16f;
+                        float sz = 14f + phase * 18f;
                         float alpha = Math.min(1f, phase * 5.5f) * (1f - phase);
-                        drawSpriteTopDown(smokeBrush, sx - (sz + 4f) / 2f, sy - (sz + 4f) / 2f, sz + 4f, sz + 4f,
-                                new Color(0.14f, 0.18f, 0.22f, alpha * 0.55f), false);
-                        float gray = 0.82f + 0.14f * (1f - phase);
-                        drawSpriteTopDown(smokeBrush, sx - sz / 2f, sy - sz / 2f, sz, sz,
-                                new Color(gray, gray, gray + 0.02f, alpha * 0.88f), false);
+                        int fIdx = Math.min(assets.mapSmokeFrames.length - 1, (int) (phase * assets.mapSmokeFrames.length));
+                        batch.setColor(1f, 1f, 1f, alpha * 0.92f);
+                        batch.draw(assets.mapSmokeFrames[fIdx], sx - sz / 2f, V_HEIGHT - (sy + sz / 2f), sz, sz);
                     }
                 }
+                batch.setColor(Color.WHITE);
             }
 
             // Iconic towering biome landmark
@@ -3165,12 +3296,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawPlayerAvatar(450f, charY, 2.45f, animTick, Direction.DOWN, handsLift);
         }
 
-        // 3. Game Logo Reveal + Glossy SEGA Sweep (1.25s+)
+        // 3. Game Logo Reveal + Glossy SEGA Sweep (1.25s+, natural pixel scale for expandable canvases)
         if (introTimer >= 1.25f) {
             float titleT = Math.min(1f, (introTimer - 1.25f) / 0.22f);
             float scaleBoost = 1.0f + 0.16f * (1f - titleT);
-            float logoW = 410f * scaleBoost;
-            float logoH = logoW * (assets.gameLogoTexture.getHeight() / (float) Math.max(1, assets.gameLogoTexture.getWidth()));
+            float logoScale = 1.55f * scaleBoost;
+            float logoW = assets.gameLogoTexture.getWidth() * logoScale;
+            float logoH = assets.gameLogoTexture.getHeight() * logoScale;
             float logoX = 450f - logoW / 2f;
             float logoY = 314f - logoH / 2f;
 
@@ -3180,15 +3312,15 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             if (introTimer >= 1.42f && introTimer <= 2.15f) {
                 float sweepP = (introTimer - 1.42f) / 0.73f;
                 float sheenX = logoX + sweepP * (logoW - 44f);
-                drawBox(sheenX, logoY + 8f, 44f, logoH - 16f, new Color(1f, 1f, 1f, 0.52f), Color.CLEAR);
+                drawBox(sheenX, logoY + 8f, 44f, Math.max(16f, logoH - 16f), new Color(1f, 1f, 1f, 0.52f), Color.CLEAR);
             }
 
-            // Crisp accent bar + creator credit
+            // Crisp accent bar + creator credit pinned cleanly near bottom
             float subT = Math.min(1f, Math.max(0f, (introTimer - 1.48f) / 0.30f));
             if (subT > 0.01f) {
                 float barW = 240f * subT;
-                drawBox(450f - barW / 2f, logoY + logoH + 8f, barW, 3f, new Color(0.14f, 0.56f, 0.86f, subT), Color.CLEAR);
-                drawCenteredText(assets.fontMedium, "by benndevs", 450f, logoY + logoH + 30f, new Color(0.28f, 0.34f, 0.42f, subT));
+                drawBox(450f - barW / 2f, 424f, barW, 3f, new Color(0.14f, 0.56f, 0.86f, subT), Color.CLEAR);
+                drawCenteredText(assets.fontMedium, "by benndevs", 450f, 446f, new Color(0.28f, 0.34f, 0.42f, subT));
             }
 
             // Bright impact flash right on landing (1.25s -> 1.72s)
@@ -3206,18 +3338,31 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void renderOvercookedMainMenu() {
-        // 1. Replaceable High-Energy Scrapyard Exterior Backdrop + Drifting Sky Clouds
+        // 1. Replaceable Scrapyard Exterior Backdrop + Scrolling World Map High Clouds
         drawSpriteTopDown(assets.menuBgTexture, 0f, 0f, V_WIDTH, V_HEIGHT, Color.WHITE, false);
-        float cDrift = (menuAnimTick * 3.5f) % (V_WIDTH + 140f);
-        drawSpriteTopDown(assets.mapFloatCloudTexture, cDrift - 90f, 12f, 64f, 36f, new Color(1f, 1f, 1f, 0.72f), false);
+        Texture highCloudTex = assets.mapHighCloudsTexture;
+        float hcH = 74f;
+        float hcTileW = Math.max(64f, hcH * (highCloudTex.getWidth() / (float) Math.max(1, highCloudTex.getHeight())));
+        float hcU0 = (menuAnimTick * 0.22f) / hcTileW;
+        float hcU1 = hcU0 + (V_WIDTH / hcTileW);
+        batch.setColor(Color.WHITE);
+        batch.draw(highCloudTex, 0f, V_HEIGHT - (4f + hcH), V_WIDTH, hcH, hcU0, 1f, hcU1, 0f);
 
         // 2. Right Lit Warehouse Preview Monitor (shows current facility from World Map!)
         drawArcadePanel(355, 38, 510, 382, new Color(0.08f, 0.11f, 0.15f, 0.98f), new Color(0.98f, 0.62f, 0.12f, 1f));
         drawSpriteTopDown(assets.menuStageBgTexture, 359f, 74f, 502f, 342f, Color.WHITE, false);
 
-        // Subtle warm animated spotlight pulse & dust motes inside the warehouse bay
-        float lampGlow = 0.08f + 0.05f * (float) Math.sin(menuAnimTick * 0.45f);
-        drawBox(359f, 74f, 502f, 140f, new Color(1f, 0.94f, 0.70f, lampGlow), Color.CLEAR);
+        // Smooth GPU-interpolated angled light cones matching the 3 warehouse lamps (zero banding!)
+        float lampGlow = 0.08f + 0.055f * (float) Math.sin(menuAnimTick * 0.45f);
+        float[] lampCentersX = { 471f, 610f, 750f };
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE);
+        for (float lx : lampCentersX) {
+            // Outer cone aligned with the painted spotlight rays
+            drawLightCone(lx, 126f, 384f, 19f, 56f, lampGlow, 0f);
+            // Slightly narrower inner core for soft horizontal volumetric falloff
+            drawLightCone(lx, 126f, 366f, 11f, 32f, lampGlow * 0.55f, 0f);
+        }
+        batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
 
         // Top Orange Header Bar: Save Slot + Current Facility Standing On
         drawHudPanel(355, 38, 510, 36, new Color(0.92f, 0.48f, 0.12f, 1f), Color.WHITE);
@@ -3241,30 +3386,81 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawPlayerAvatar(610 + patrolOffset, 304, 2.30f, menuAnimTick, Direction.DOWN, 0f);
         }
 
-        // 3. Bottom-Right Friendly Welcome & Rotating Tips Strip
-        drawHudPanel(355, 430, 510, 52, new Color(0.10f, 0.15f, 0.22f, 0.96f), new Color(0.35f, 0.56f, 0.78f, 1f));
-        drawSpriteTopDown(assets.iconInfoTexture, 368f, 444f, 24f, 24f, Color.WHITE, false);
-        int tipIdx = ((int) (menuAnimTick * 0.028f)) % MENU_TIPS.length;
-        assets.fontSmall.setColor(0.06f, 0.08f, 0.12f, 0.85f);
-        assets.fontSmall.draw(batch, MENU_TIPS[tipIdx], 403.5f, V_HEIGHT - 451.5f);
-        assets.fontSmall.setColor(Color.WHITE);
-        assets.fontSmall.draw(batch, MENU_TIPS[tipIdx], 402f, V_HEIGHT - 450f);
+        // 3. Bottom-Right Rotating Tips Box (shrinks whole panel & bounces back with overshoot)
+        float tipScale = 1f;
+        if (menuTipTimer < MENU_TIP_POP) {
+            float t = menuTipTimer / MENU_TIP_POP;
+            float c1 = 1.65f;
+            float c3 = c1 + 1f;
+            tipScale = Math.max(0f, 1f + c3 * (float) Math.pow(t - 1f, 3) + c1 * (float) Math.pow(t - 1f, 2));
+        } else if (menuTipTimer > MENU_TIP_INTERVAL - MENU_TIP_SHRINK) {
+            float t = Math.max(0f, (MENU_TIP_INTERVAL - menuTipTimer) / MENU_TIP_SHRINK);
+            tipScale = t * t;
+        }
+        activeUiButtons.add(btnMenuTip);
+        boolean tipHovered = isHovered(btnMenuTip);
+        if (tipScale > 0.02f) {
+            float tipCx = 610f;
+            float tipGdxCy = V_HEIGHT - 456f;
+            boolean animatingTip = Math.abs(tipScale - 1f) > 0.002f;
+            if (animatingTip) {
+                menuTipMatrix.idt()
+                        .translate(tipCx, tipGdxCy, 0f)
+                        .scale(tipScale, tipScale, 1f)
+                        .translate(-tipCx, -tipGdxCy, 0f);
+                batch.setTransformMatrix(menuTipMatrix);
+            }
+
+            Color tipBg = tipHovered ? new Color(0.14f, 0.21f, 0.30f, 0.98f) : new Color(0.10f, 0.15f, 0.22f, 0.96f);
+            Color tipBorder = tipHovered ? Color.GOLD : new Color(0.35f, 0.56f, 0.78f, 1f);
+            drawHudPanel(btnMenuTip.x, btnMenuTip.y, btnMenuTip.width, btnMenuTip.height, tipBg, tipBorder);
+            drawSpriteTopDown(assets.iconInfoTexture, 368f, 444f, 24f, 24f, Color.WHITE, false);
+
+            String tipText = MENU_TIPS[menuTipIndex];
+            glyphLayout.setText(assets.fontSmall, tipText);
+            float tipTextY = V_HEIGHT - 456f + (glyphLayout.height / 2f);
+            assets.fontSmall.setColor(0.06f, 0.08f, 0.12f, 0.85f);
+            assets.fontSmall.draw(batch, tipText, 403.5f, tipTextY - 1.5f);
+            assets.fontSmall.setColor(Color.WHITE);
+            assets.fontSmall.draw(batch, tipText, 402f, tipTextY);
+
+            if (animatingTip) {
+                batch.setTransformMatrix(uiTransformActive ? uiTransform : uiIdentity);
+            }
+        }
 
         // 4. Left Riveted Industrial Steel Console + Pulsing Top Beacon + Game Logo
         drawSpriteTopDown(assets.menuConsoleTexture, 38f, 38f, 296f, 444f, Color.WHITE, false);
-        // Animated glowing orange warning beacon mounted on top-right of the console
-        float beaconPulse = 0.55f + 0.45f * (float) Math.sin(menuAnimTick * 0.75f);
-        drawBox(284f, 24f, 24f, 16f, new Color(0.14f, 0.17f, 0.22f, 1f), Color.BLACK);
-        drawBox(287f, 26f, 18f, 12f, new Color(1.0f, 0.45f + 0.35f * beaconPulse, 0.08f, 1f), Color.CLEAR);
-        drawBox(291f, 28f, 8f, 6f, new Color(1f, 0.96f, 0.75f, 0.65f + 0.35f * beaconPulse), Color.CLEAR);
+        // Replaceable animated warning beacon sprite mounted on top-right of the console
+        if (assets.menuBeaconFrames != null && assets.menuBeaconFrames.length > 0) {
+            int bIdx = ((int) (menuAnimTick * 0.55f)) % assets.menuBeaconFrames.length;
+            batch.setColor(Color.WHITE);
+            batch.draw(assets.menuBeaconFrames[bIdx], 284f, V_HEIGHT - 40f, 24f, 24f);
+        }
 
-        float menuLogoW = 274f;
-        float menuLogoH = Math.min(122f, menuLogoW * (assets.gameLogoTexture.getHeight() / (float) Math.max(1, assets.gameLogoTexture.getWidth())));
+        float menuLogoScale = 1.08f;
+        float menuLogoW = assets.gameLogoTexture.getWidth() * menuLogoScale;
+        float menuLogoH = assets.gameLogoTexture.getHeight() * menuLogoScale;
         drawSpriteTopDown(assets.gameLogoTexture, 186f - menuLogoW / 2f, 108f - menuLogoH / 2f, menuLogoW, menuLogoH, Color.WHITE, false);
 
-        drawOvercookedMenuOption(btnMenuPlay,    "PLAY",            assets.iconPlayTexture,    false);
-        drawOvercookedMenuOption(btnMenuOptions, "OPTIONS",         assets.iconOptionsTexture, false);
-        drawOvercookedMenuOption(btnMenuQuit,    "EXIT TO DESKTOP", assets.iconExitTexture,    false);
+        drawOvercookedMenuOption(btnMenuPlay,    "PLAY",            assets.iconPlayTexture,    0);
+        drawOvercookedMenuOption(btnMenuOptions, "OPTIONS",         assets.iconOptionsTexture, 1);
+        drawOvercookedMenuOption(btnMenuQuit,    "EXIT", assets.iconExitTexture,    2);
+    }
+
+    private void drawLightCone(float centerX, float topDownTopY, float topDownBotY,
+                               float topHalfW, float botHalfW, float topAlpha, float botAlpha) {
+        float gdxTopY = V_HEIGHT - topDownTopY;
+        float gdxBotY = V_HEIGHT - topDownBotY;
+        float cTop = Color.toFloatBits(1f, 0.96f, 0.78f, topAlpha);
+        float cBot = Color.toFloatBits(1f, 0.92f, 0.68f, botAlpha);
+
+        // LibGDX SpriteBatch quad vertex order: BL, TL, TR, BR
+        lightConeVerts[0]  = centerX - botHalfW; lightConeVerts[1]  = gdxBotY; lightConeVerts[2]  = cBot; lightConeVerts[3]  = 0f; lightConeVerts[4]  = 1f;
+        lightConeVerts[5]  = centerX - topHalfW; lightConeVerts[6]  = gdxTopY; lightConeVerts[7]  = cTop; lightConeVerts[8]  = 0f; lightConeVerts[9]  = 0f;
+        lightConeVerts[10] = centerX + topHalfW; lightConeVerts[11] = gdxTopY; lightConeVerts[12] = cTop; lightConeVerts[13] = 1f; lightConeVerts[14] = 0f;
+        lightConeVerts[15] = centerX + botHalfW; lightConeVerts[16] = gdxBotY; lightConeVerts[17] = cBot; lightConeVerts[18] = 1f; lightConeVerts[19] = 1f;
+        batch.draw(assets.whitePixel, lightConeVerts, 0, 20);
     }
 
     private void renderModeSelectModal() {
@@ -3296,23 +3492,47 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawArcadeButton(btnModeBack, "BACK", new Color(0.32f, 0.38f, 0.46f, 1f));
     }
 
-    private void drawOvercookedMenuOption(Rectangle rect, String label, Texture icon, boolean defaultActive) {
+    private void drawOvercookedMenuOption(Rectangle rect, String label, Texture icon, int iconAnimType) {
         activeUiButtons.add(rect);
         boolean hovered = isHovered(rect);
-        boolean active = hovered || defaultActive;
-        Color bg = active ? new Color(0.98f, 0.66f, 0.10f, 1f) : new Color(0.70f, 0.74f, 0.80f, 1f);
-        Color border = active ? Color.YELLOW : new Color(0.28f, 0.32f, 0.38f, 1f);
-        Color textCol = active ? new Color(0.10f, 0.11f, 0.14f, 1f) : new Color(0.14f, 0.16f, 0.20f, 1f);
+        Color bg = hovered ? new Color(0.98f, 0.66f, 0.10f, 1f) : new Color(0.70f, 0.74f, 0.80f, 1f);
+        Color border = hovered ? Color.YELLOW : new Color(0.28f, 0.32f, 0.38f, 1f);
+        Color textCol = hovered ? new Color(0.10f, 0.11f, 0.14f, 1f) : new Color(0.14f, 0.16f, 0.20f, 1f);
 
-        float drawX = hovered ? rect.x + 4f : rect.x;
-        drawSpriteButton(drawX, rect.y, rect.width, rect.height, bg, border, active);
-        if (active) {
-            drawSelectionCorners(drawX - 3f, rect.y - 3f, rect.width + 6f, rect.height + 6f, Color.YELLOW);
+        drawSpriteButton(rect.x, rect.y, rect.width, rect.height, bg, border, hovered);
+        if (hovered) {
+            drawSelectionCorners(rect.x - 3f, rect.y - 3f, rect.width + 6f, rect.height + 6f, Color.YELLOW);
         }
+
         if (icon != null) {
-            drawSpriteTopDown(icon, drawX + 16f, rect.y + (rect.height - 22f) / 2f, 22f, 22f, Color.WHITE, false);
+            float ix = rect.x + 14f;
+            float iy = rect.y + (rect.height - 24f) / 2f;
+            if (iconAnimType == 0) {
+                drawSpriteTopDown(icon, ix + playIconOffsetX, iy, 24f, 24f, Color.WHITE, false);
+            } else if (iconAnimType == 1) {
+                float gdxY = V_HEIGHT - iy - 24f;
+                batch.setColor(Color.WHITE);
+                batch.draw(icon, ix, gdxY, 12f, 12f, 24f, 24f, 1f, 1f, optionsGearAngle,
+                        0, 0, icon.getWidth(), icon.getHeight(), false, false);
+            } else {
+                drawSpriteTopDown(icon, ix + exitIconOffsetX, iy, 24f, 24f, Color.WHITE, false);
+            }
         }
-        drawCenteredText(assets.fontMedium, label, drawX + 14f + rect.width / 2f, rect.y + rect.height / 2f, textCol);
+
+        // Crisp single-pass larger label cleanly centered on the button
+        float targetScale = 1.60f;
+        assets.fontMedium.getData().setScale(targetScale);
+        glyphLayout.setText(assets.fontMedium, label);
+        float maxTextW = rect.width - 84f;
+        if (glyphLayout.width > maxTextW) {
+            assets.fontMedium.getData().setScale(targetScale * (maxTextW / glyphLayout.width));
+            glyphLayout.setText(assets.fontMedium, label);
+        }
+        float textX = rect.x + (rect.width - glyphLayout.width) / 2f;
+        float textY = V_HEIGHT - (rect.y + rect.height / 2f - 1f) + (glyphLayout.height / 2f);
+        assets.fontMedium.setColor(textCol);
+        assets.fontMedium.draw(batch, label, textX, textY);
+        assets.fontMedium.getData().setScale(1.35f);
     }
 
     private void renderPauseModal() {
@@ -3677,12 +3897,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         batch.setColor(Color.WHITE);
         switch (iconType) {
-            case 1 -> {
-                // Winged Pneumatic Boot Icon
-                drawBox(ix + 14, iy + 14, 16, 22, new Color(0.2f, 0.85f, 0.55f, 1f), Color.BLACK);
-                drawBox(ix + 14, iy + 30, 28, 10, new Color(0.2f, 0.85f, 0.55f, 1f), Color.BLACK);
-                drawBox(ix + 8, iy + 18, 10, 6, Color.YELLOW, Color.BLACK);
-            }
+            case 1 -> batch.draw(assets.iconSpeedBootsTexture, ix + 5, V_HEIGHT - (iy + 47), 44, 44);
             case 2 -> batch.draw(assets.getStationSprite(StationType.WASHER), ix + 5, V_HEIGHT - (iy + 44), 44, 38);
             case 3 -> batch.draw(assets.getBaySprite(BinType.RECYCLABLE, 2, 4), ix + 5, V_HEIGHT - (iy + 44), 44, 38);
             case 4 -> drawCleanerBot(ix + 27, iy + 32, 0.82f, menuAnimTick * 1.2f, 0f);
@@ -3766,23 +3981,78 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void renderActivePlayer(Player p, int idx, float celebJump) {
         boolean nearBin = controller.getNearbyBay(p, 96) != null;
+        WorkStation directWs = controller.getNearbyStation(p, 92);
+        boolean directStationPlace = directWs != null && directWs.isEmpty() && !directWs.isBroken();
         boolean activeThrowCharge = chargingThrow[idx] && !nearBin && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
-        if (p.getHeldItem() != null) {
-            int maxDist = activeThrowCharge ? (int) (75 + throwCharge[idx] * 95) : 85;
-            Color dotCol = activeThrowCharge
-                    ? new Color(1f, 1f - throwCharge[idx] * 0.6f, 0.2f, 0.85f)
-                    : new Color(1f, 1f, 1f, 0.55f);
-            batch.setColor(dotCol);
-            for (int step = 15; step <= maxDist; step += 15) {
-                float ax = (float) (p.getX() + p.getThrowDx() * step);
-                float ay = (float) (p.getY() + p.getThrowDy() * step);
-                batch.draw(assets.whitePixel, ax - 2, V_HEIGHT - ay - 2, 5, 5);
+
+        if (p.getHeldItem() != null && !nearBin && (activeThrowCharge || !directStationPlace)) {
+            if (!activeThrowCharge) {
+                // Classic short straight aim line for quick tap-throws (+ green lock-on if lined up with a machine)
+                WorkStation quickWs = controller.predictQuickThrowStation(p);
+                Color dotCol = (quickWs != null)
+                        ? new Color(0.22f, 1.0f, 0.52f, 0.85f)
+                        : new Color(1f, 1f, 1f, 0.55f);
+                batch.setColor(dotCol);
+                for (int step = 15; step <= 85; step += 15) {
+                    float ax = (float) (p.getX() + p.getThrowDx() * step);
+                    float ay = (float) (p.getY() + p.getThrowDy() * step);
+                    batch.draw(assets.whitePixel, ax - 2, V_HEIGHT - ay - 2, 5, 5);
+                }
+                if (quickWs != null) {
+                    drawSelectionCorners((float) quickWs.getX() - 4f, (float) quickWs.getY() - 4f, 92f, 80f, Color.GREEN);
+                }
+            } else {
+                // Clean single curved 2.5D flight arc while holding to charge (first path only!)
+                GameController.ThrowPreview preview = controller.predictThrowTrajectory(p, throwCharge[idx]);
+                boolean lockedStation = (preview.caughtStation != null);
+                Color arcCol = lockedStation
+                        ? new Color(0.22f, 1.0f, 0.52f, 0.94f)
+                        : new Color(1f, Math.max(0.22f, 1f - throwCharge[idx] * 0.68f), 0.18f, 0.88f);
+
+                int totalPts = preview.points.size();
+                for (int k = 0; k < totalPts; k++) {
+                    GameController.ThrowPoint pt = preview.points.get(k);
+                    float fade = 1f - 0.35f * (k / (float) Math.max(1, totalPts));
+                    float liftY = pt.y - pt.z;
+                    batch.setColor(arcCol.r, arcCol.g, arcCol.b, arcCol.a * fade);
+                    batch.draw(assets.whitePixel, pt.x - 2.5f, V_HEIGHT - liftY - 2.5f, 5f, 5f);
+                }
+
+                if (lockedStation) {
+                    WorkStation ws = preview.caughtStation;
+                    drawSelectionCorners((float) ws.getX() - 4f, (float) ws.getY() - 4f, 92f, 80f, Color.GREEN);
+                }
             }
+            batch.setColor(Color.WHITE);
         }
 
         Direction avatarDir = victoryCelebrationActive ? Direction.DOWN : p.getFacing();
         float animCycle = victoryCelebrationActive ? menuAnimTick * 1.4f : (float) p.getWalkCycle();
         drawPlayerAvatar(p, (float) p.getX(), (float) p.getY(), 1.0f, animCycle, avatarDir, celebJump);
+
+        // Subtle animated sonic-boom wind cone wrapping the leading edge of a dash
+        if (p.isDashing() && assets.dashConeFrames != null && assets.dashConeFrames.length > 0) {
+            int fIdx = ((int) (playerDashAnimTime[idx] * 22f)) % assets.dashConeFrames.length;
+            float angle = playerDashAngle[idx];
+            float rad = (float) Math.toRadians(angle);
+            float dirX = (float) Math.cos(rad);
+            float dirY = (float) -Math.sin(rad);
+
+            float popIn = Math.min(1f, playerDashAnimTime[idx] / 0.055f);
+            float coneW = 60f * (0.88f + 0.14f * popIn);
+            float coneH = 60f * (0.92f + 0.10f * popIn);
+            float cx = (float) p.getX() + dirX * 14f;
+            float cy = (float) p.getY() - 8f + dirY * 14f;
+
+            batch.setColor(1f, 1f, 1f, 0.78f * popIn);
+            batch.draw(assets.dashConeFrames[fIdx],
+                    cx - coneW / 2f, V_HEIGHT - (cy + coneH / 2f),
+                    coneW / 2f, coneH / 2f,
+                    coneW, coneH,
+                    1f, 1f, angle);
+            batch.setColor(Color.WHITE);
+        }
+
         if (p.getHeldItem() != null) {
             drawWasteItem(p.getHeldItem());
         }
@@ -3901,6 +4171,62 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    private void updateHudTickets(float dt) {
+        List<WasteItem> belt = controller.getBeltItems();
+        int visibleCount = Math.min(3, belt.size());
+
+        // 1. Add any new items entering the top 3 slots
+        for (int i = 0; i < visibleCount; i++) {
+            WasteItem item = belt.get(i);
+            boolean exists = false;
+            for (HudTicketVisual t : hudTickets) {
+                if (!t.removing && t.item == item) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                Color hdr = (item.getRequiredStation() != null)
+                        ? new Color(0.95f, 0.61f, 0.07f, 1f)
+                        : new Color(0.18f, 0.8f, 0.44f, 1f);
+                hudTickets.add(new HudTicketVisual(item, 12f + i * 54f, hdr));
+            }
+        }
+
+        // 2. Sync active slots (pop-in + smooth left slide) and shrink out removed items
+        Iterator<HudTicketVisual> it = hudTickets.iterator();
+        while (it.hasNext()) {
+            HudTicketVisual t = it.next();
+            if (!t.removing) {
+                int slotIdx = -1;
+                for (int i = 0; i < visibleCount; i++) {
+                    if (belt.get(i) == t.item) {
+                        slotIdx = i;
+                        break;
+                    }
+                }
+                if (slotIdx == -1) {
+                    float curScale = Math.min(1f, t.getScale());
+                    t.removing = true;
+                    t.animTimer = HUD_TICKET_SHRINK * (float) Math.sqrt(Math.max(0.01f, curScale));
+                } else {
+                    t.targetX = 12f + slotIdx * 54f;
+                    t.x += (t.targetX - t.x) * Math.min(1f, dt * 14f);
+                    t.displayTag = t.item.getDisplayTag();
+                    t.headerCol = (t.item.getRequiredStation() != null)
+                            ? new Color(0.95f, 0.61f, 0.07f, 1f)
+                            : new Color(0.18f, 0.8f, 0.44f, 1f);
+                    t.animTimer = Math.min(HUD_TICKET_POP, t.animTimer + dt);
+                }
+            } else {
+                t.animTimer -= dt;
+                if (t.animTimer <= 0f) {
+                    it.remove();
+                }
+            }
+        }
+    }
+
     private void drawOvercookedMinimalistHud() {
         Player p = controller.getPlayer();
         FacilityLevel lvl = controller.getCurrentLevel();
@@ -3920,19 +4246,34 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawSpriteTopDown(assets.currencyIconTexture, 18f - iconOff, 17f - iconOff, iconSize, iconSize, Color.WHITE, false);
         drawCenteredText(assets.fontSmall, balTxt, 22f + balW / 2f, 25, (popRatio > 0f) ? Color.WHITE : Color.GOLD);
 
-        List<WasteItem> belt = controller.getBeltItems();
-        int ticketX = 12;
-        for (int i = 0; i < Math.min(3, belt.size()); i++) {
-            WasteItem item = belt.get(i);
-            StationType req = item.getRequiredStation();
-            Color headerCol = (req != null) ? new Color(0.95f, 0.61f, 0.07f, 1f) : new Color(0.18f, 0.8f, 0.44f, 1f);
+        // Draw shrinking cards behind active cards so incoming/sliding items layer cleanly
+        for (int pass = 0; pass < 2; pass++) {
+            boolean drawRemoving = (pass == 0);
+            for (HudTicketVisual t : hudTickets) {
+                if (t.removing != drawRemoving) continue;
+                float scale = t.getScale();
+                if (scale <= 0.02f) continue;
 
-            drawArcadePanel(ticketX, 44, 48, 48, new Color(0.96f, 0.96f, 0.96f, 0.94f), new Color(0.18f, 0.22f, 0.26f, 1f));
-            drawBox(ticketX + 2, 46, 44, 7, headerCol, Color.BLACK);
+                float cx = t.x + 24f;
+                float gdxCy = V_HEIGHT - 68f;
+                boolean scaled = Math.abs(scale - 1f) > 0.002f;
+                if (scaled) {
+                    hudTicketMatrix.idt()
+                            .translate(cx, gdxCy, 0f)
+                            .scale(scale, scale, 1f)
+                            .translate(-cx, -gdxCy, 0f);
+                    batch.setTransformMatrix(hudTicketMatrix);
+                }
 
-            batch.setColor(Color.WHITE);
-            batch.draw(assets.getItemSprite(item.getDisplayTag()), ticketX + 8, V_HEIGHT - 88, 32, 32);
-            ticketX += 54;
+                drawArcadePanel(t.x, 44f, 48f, 48f, new Color(0.96f, 0.96f, 0.96f, 0.94f), new Color(0.18f, 0.22f, 0.26f, 1f));
+                drawBox(t.x + 2f, 46f, 44f, 7f, t.headerCol, Color.BLACK);
+                batch.setColor(Color.WHITE);
+                batch.draw(assets.getItemSprite(t.displayTag), t.x + 8f, V_HEIGHT - 88f, 32f, 32f);
+
+                if (scaled) {
+                    batch.setTransformMatrix(uiTransformActive ? uiTransform : uiIdentity);
+                }
+            }
         }
 
         // 2. Top-Center Facility Name, Quota & 5:00 Timer Stage Pill (strictly fitted between Balance & SHOP)
@@ -4074,6 +4415,59 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         batch.setColor(Color.WHITE);
     }
 
+    private ParticleKind getItemParticleKind(String tag) {
+        if ("Chem (Leaking!)".equals(tag)) return ParticleKind.SPLASH;
+        if ("Battery (Live!)".equals(tag)) return ParticleKind.SPARK;
+        if ("Bottle (Dirty)".equals(tag) || "Box (Greasy)".equals(tag)) return ParticleKind.GREASE;
+        return ParticleKind.DUST;
+    }
+
+    private void spawnItemImpactParticles(float cx, float cy, String tag, float intensity, boolean hitSolid) {
+        ParticleKind kind = getItemParticleKind(tag);
+        int count = (kind == ParticleKind.DUST)
+                ? (hitSolid ? 5 : 3)
+                : Math.max(4, Math.round((hitSolid ? 9 : 6) * Math.max(0.45f, intensity)));
+
+        for (int i = 0; i < count; i++) {
+            double ang = -Math.PI * (0.08 + Math.random() * 0.84);
+            float spd = (32f + (float) (Math.random() * 88.0)) * (0.55f + 0.55f * intensity);
+            float vx = (float) (Math.cos(ang) * spd);
+            float vy = (float) (Math.sin(ang) * spd) - (hitSolid ? 18f : 10f);
+            float grav = (kind == ParticleKind.DUST) ? 110f : 230f;
+            float life = (kind == ParticleKind.DUST)
+                    ? (0.20f + (float) (Math.random() * 0.14f))
+                    : (0.28f + (float) (Math.random() * 0.24f));
+            float size = (kind == ParticleKind.DUST)
+                    ? (7f + (float) (Math.random() * 4f))
+                    : (10f + (float) (Math.random() * 6f));
+            fxParticles.add(new FxParticle(
+                    cx + (float) ((Math.random() - 0.5) * 14.0),
+                    cy + (float) ((Math.random() - 0.5) * 10.0),
+                    vx, vy, grav, life, size, kind));
+        }
+
+        if (itemBounceSfxCooldown <= 0f) {
+            float pitch = 0.88f + (float) (Math.random() * 0.28f) + (hitSolid ? 0.08f : 0f);
+            float vol = 0.32f + 0.45f * Math.max(0.25f, intensity);
+            switch (kind) {
+                case SPLASH -> {
+                    playSfx(assets.sfxItemSplash, pitch, vol);
+                    if (hitSolid) playSfx(assets.sfxItemBounce, pitch * 0.9f, vol * 0.45f);
+                }
+                case SPARK -> {
+                    playSfx(assets.sfxItemZap, pitch, vol * 0.85f);
+                    if (hitSolid) playSfx(assets.sfxItemBounce, pitch * 1.1f, vol * 0.55f);
+                }
+                case GREASE -> {
+                    playSfx(assets.sfxItemSplat, pitch, vol);
+                    if (hitSolid) playSfx(assets.sfxItemBounce, pitch * 0.85f, vol * 0.40f);
+                }
+                default -> playSfx(assets.sfxItemBounce, pitch, vol * 0.78f);
+            }
+            itemBounceSfxCooldown = 0.045f;
+        }
+    }
+
     private void spawnIncineratorBurnBurst() {
         float cx = controller.getBeltEndX() + 24f;
         float cy = controller.getBeltEndY() + 24f;
@@ -4085,12 +4479,127 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             fxParticles.add(new FxParticle(
                     cx + (float) ((Math.random() - 0.5) * 28.0),
                     cy + (float) ((Math.random() - 0.5) * 14.0),
-                    vx, vy, -25f, life, size, true));
+                    vx, vy, -25f, life, size, ParticleKind.BURN));
         }
     }
 
     private void updateFxParticles(float dt) {
+        itemBounceSfxCooldown = Math.max(0f, itemBounceSfxCooldown - dt);
+
         if (!isGameplayPausedByTransition() && !controller.isGameOver() && !controller.isGameWon()) {
+            // 0. Track 8-way player dash angle & emit wind-streak + dust trail sprites
+            int activeCount = controller.isCoopMode() ? 2 : 1;
+            for (int i = 0; i < activeCount; i++) {
+                Player actor = (i == 0) ? controller.getPlayer() : controller.getPlayer2();
+                float px = (float) actor.getX();
+                float py = (float) actor.getY();
+
+                float moveDist = 0f;
+                if (prevPlayerX[i] >= 0f) {
+                    float mvX = px - prevPlayerX[i];
+                    float mvY = py - prevPlayerY[i];
+                    moveDist = (float) Math.hypot(mvX, mvY);
+                    if (moveDist > 0.45f) {
+                        playerDashAngle[i] = (float) Math.toDegrees(Math.atan2(-mvY, mvX));
+                    } else if (actor.isDashing() && !prevPlayerDashing[i]) {
+                        playerDashAngle[i] = (float) Math.toDegrees(Math.atan2(-actor.getFacing().getDy(), actor.getFacing().getDx()));
+                    }
+                } else {
+                    playerDashAngle[i] = (float) Math.toDegrees(Math.atan2(-actor.getFacing().getDy(), actor.getFacing().getDx()));
+                }
+                prevPlayerX[i] = px;
+                prevPlayerY[i] = py;
+
+                boolean dashing = actor.isDashing();
+                if (dashing) {
+                    float rad = (float) Math.toRadians(playerDashAngle[i]);
+                    float dirX = (float) Math.cos(rad);
+                    float dirY = (float) -Math.sin(rad); // Top-down Y
+
+                    // Snappy initial sonic-boom SFX + boot-dust burst right as the dash breaks
+                    if (!prevPlayerDashing[i]) {
+                        playerDashAnimTime[i] = 0f;
+                        dashTrailEmitTimer[i] = 0f;
+                        playSfx(assets.sfxDash, 0.96f + (float) (Math.random() * 0.10f), 0.82f);
+                        for (int k = 0; k < 3; k++) {
+                            float spread = (float) ((Math.random() - 0.5) * 18.0);
+                            fxParticles.add(new FxParticle(
+                                    px - dirX * 14f - dirY * spread,
+                                    py + 12f - dirY * 10f + dirX * spread * 0.5f,
+                                    -dirX * (36f + (float) Math.random() * 28f) + (float) ((Math.random() - 0.5) * 20.0),
+                                    -dirY * (36f + (float) Math.random() * 28f) - 10f,
+                                    25f, 0.28f + (float) (Math.random() * 0.12f),
+                                    13f + (float) (Math.random() * 5f), ParticleKind.DUST));
+                        }
+                    }
+
+                    playerDashAnimTime[i] += dt;
+                    dashTrailEmitTimer[i] -= dt;
+                    if (dashTrailEmitTimer[i] <= 0f) {
+                        dashTrailEmitTimer[i] = 0.032f;
+                        float side = (float) ((Math.random() - 0.5) * 22.0);
+                        // Swept wind-streak sprite aligned to the dash angle
+                        fxParticles.add(new FxParticle(
+                                px - dirX * 16f - dirY * side,
+                                py - dirY * 16f + dirX * side,
+                                -dirX * (42f + (float) Math.random() * 26f),
+                                -dirY * (42f + (float) Math.random() * 26f),
+                                0f, 0.22f + (float) (Math.random() * 0.09f),
+                                20f + (float) (Math.random() * 7f), ParticleKind.DASH_WIND, playerDashAngle[i]));
+                        // Subtle floor dust puff at the boots
+                        if (Math.random() < 0.65) {
+                            fxParticles.add(new FxParticle(
+                                    px - dirX * 12f + (float) ((Math.random() - 0.5) * 10.0),
+                                    py + 13f + (float) ((Math.random() - 0.5) * 6.0),
+                                    -dirX * 22f + (float) ((Math.random() - 0.5) * 18.0),
+                                    -dirY * 18f - 8f,
+                                    18f, 0.26f + (float) (Math.random() * 0.10f),
+                                    11f + (float) (Math.random() * 5f), ParticleKind.DUST));
+                        }
+                    }
+                } else {
+                    playerDashAnimTime[i] = 0f;
+                    dashTrailEmitTimer[i] = 0f;
+
+                    // Sync footsteps to exact stride peaks (cos(walkCycle) zero-crossings = left/right boot strikes)
+                    double wc = actor.getWalkCycle();
+                    float curCos = (float) Math.cos(wc);
+                    if (moveDist > 0.35f && wc > 0.01) {
+                        if (prevWalkCos[i] > 0f && curCos <= 0f) {
+                            playSfx(assets.sfxFootstep, 0.92f + (float) (Math.random() * 0.06f), 0.42f);
+                        } else if (prevWalkCos[i] < 0f && curCos >= 0f) {
+                            playSfx(assets.sfxFootstep, 1.04f + (float) (Math.random() * 0.06f), 0.42f);
+                        }
+                    }
+                    prevWalkCos[i] = curCos;
+                }
+                prevPlayerDashing[i] = dashing;
+            }
+
+            // 1. Drain physical item bounce events from GameController
+            for (GameController.ItemBounceEvent ev : controller.consumeBounceEvents()) {
+                spawnItemImpactParticles((float) ev.x, (float) ev.y, ev.itemTag, ev.intensity, ev.hitSolid);
+            }
+
+            // 2. Subtle rolling/flying trail droplets for leaking, live, & greasy items
+            rollTrailTimer -= dt;
+            if (rollTrailTimer <= 0f) {
+                rollTrailTimer = 0.075f;
+                for (WasteItem item : controller.getThrownItems()) {
+                    if (!item.isPhysicsActive() || item.getSpeed() < 1.6) continue;
+                    ParticleKind k = getItemParticleKind(item.getDisplayTag());
+                    if (k == ParticleKind.DUST) continue;
+                    fxParticles.add(new FxParticle(
+                            (float) item.getX() + 23f + (float) ((Math.random() - 0.5) * 12.0),
+                            (float) (item.getY() - item.getZ()) + 28f,
+                            (float) (-item.getVx() * 4.5 + (Math.random() - 0.5) * 28.0),
+                            -18f - (float) (Math.random() * 24.0),
+                            180f, 0.24f + (float) (Math.random() * 0.16f),
+                            8f + (float) (Math.random() * 4f), k));
+                }
+            }
+
+            // 3. Dismantler spark emission
             sparkEmitTimer -= dt;
             if (sparkEmitTimer <= 0f) {
                 sparkEmitTimer = 0.045f;
@@ -4108,7 +4617,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                                     (float) (Math.cos(ang) * spd),
                                     (float) (Math.sin(ang) * spd),
                                     260f, 0.28f + (float) (Math.random() * 0.22f),
-                                    11f + (float) (Math.random() * 6f), false));
+                                    11f + (float) (Math.random() * 6f), ParticleKind.SPARK));
                         }
                     } else if (ws.isBroken() && Math.random() < 0.25) {
                         fxParticles.add(new FxParticle(
@@ -4116,11 +4625,36 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                                 (float) ws.getY() + 32f,
                                 (float) ((Math.random() - 0.5) * 70.0),
                                 -40f - (float) (Math.random() * 50.0),
-                                240f, 0.35f, 12f, false));
+                                240f, 0.35f, 12f, ParticleKind.SPARK));
                     }
                 }
             }
 
+            // 4. Washer aqua splash emission while processing
+            washerSplashTimer -= dt;
+            if (washerSplashTimer <= 0f) {
+                washerSplashTimer = 0.075f;
+                for (WorkStation ws : controller.getStations()) {
+                    if (ws.getType() != StationType.WASHER) continue;
+                    boolean running = ws.getStoredItem() != null && !ws.isFinished() && !ws.isBroken();
+                    if (running) {
+                        for (int k = 0; k < 2; k++) {
+                            float wx = (float) ws.getX() + 42f + (float) ((Math.random() - 0.5) * 26.0);
+                            float wy = (float) ws.getY() + 34f + (float) ((Math.random() - 0.5) * 12.0);
+                            double ang = -Math.PI * (0.18 + Math.random() * 0.64);
+                            float spd = 38f + (float) (Math.random() * 64.0);
+                            fxParticles.add(new FxParticle(
+                                    wx, wy,
+                                    (float) (Math.cos(ang) * spd),
+                                    (float) (Math.sin(ang) * spd),
+                                    210f, 0.32f + (float) (Math.random() * 0.22f),
+                                    10f + (float) (Math.random() * 6f), ParticleKind.SPLASH));
+                        }
+                    }
+                }
+            }
+
+            // 5. Incinerator ambient embers
             emberEmitTimer -= dt;
             if (emberEmitTimer <= 0f) {
                 emberEmitTimer = 0.11f;
@@ -4131,7 +4665,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                         (float) ((Math.random() - 0.5) * 26.0),
                         -28f - (float) (Math.random() * 34.0),
                         -12f, 0.55f + (float) (Math.random() * 0.35f),
-                        10f + (float) (Math.random() * 6f), true));
+                        10f + (float) (Math.random() * 6f), ParticleKind.BURN));
             }
         }
 
@@ -4151,17 +4685,30 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void renderFxParticles() {
         for (FxParticle p : fxParticles) {
-            com.badlogic.gdx.graphics.g2d.TextureRegion[] frames = p.burn ? assets.burnFrames : assets.sparkFrames;
-            if (frames == null || frames.length == 0) continue;
             float prog = Math.max(0f, Math.min(0.999f, p.age / p.life));
-            int fIdx = (int) (prog * frames.length);
             float alpha = Math.min(1f, (1f - prog) * 1.45f);
-            float drawSize = p.size * (p.burn ? (0.85f + 0.35f * prog) : (1.0f - 0.25f * prog));
+
+            com.badlogic.gdx.graphics.g2d.TextureRegion[] frames = switch (p.kind) {
+                case BURN      -> assets.burnFrames;
+                case SPLASH    -> assets.splashFrames;
+                case GREASE    -> assets.greaseFrames;
+                case DUST      -> assets.dustFrames;
+                case DASH_WIND -> assets.dashTrailFrames;
+                default        -> assets.sparkFrames;
+            };
+            if (frames == null || frames.length == 0) continue;
+            int fIdx = (int) (prog * frames.length);
+            float scaleMul = (p.kind == ParticleKind.BURN || p.kind == ParticleKind.SPLASH || p.kind == ParticleKind.DUST)
+                    ? (0.85f + 0.35f * prog)
+                    : (p.kind == ParticleKind.DASH_WIND ? (0.95f + 0.25f * prog) : (1.0f - 0.25f * prog));
+            float drawSize = p.size * scaleMul;
             float drawX = p.x - drawSize / 2f;
             float drawY = V_HEIGHT - (p.y + drawSize / 2f);
-            batch.setColor(1f, 1f, 1f, alpha);
+            batch.setColor(1f, 1f, 1f, (p.kind == ParticleKind.DASH_WIND) ? (alpha * 0.78f) : alpha);
             com.badlogic.gdx.graphics.g2d.TextureRegion reg = frames[fIdx];
-            if (p.flipX) {
+            if (p.kind == ParticleKind.DASH_WIND) {
+                batch.draw(reg, drawX, drawY, drawSize / 2f, drawSize / 2f, drawSize, drawSize, 1f, 1f, p.angle);
+            } else if (p.flipX) {
                 batch.draw(reg, drawX + drawSize, drawY, -drawSize, drawSize);
             } else {
                 batch.draw(reg, drawX, drawY, drawSize, drawSize);
@@ -4316,8 +4863,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             } else if (running) {
                 switch (ws.getType()) {
                     case WASHER -> {
-                        float waveY = (float) (Math.sin(menuAnimTick * 1.6f) * 4f);
-                        drawBox(sx + 30, sy + 38 + waveY, 24, 10, new Color(0.2f, 0.9f, 1f, 0.7f), Color.WHITE);
+                        // Aqua splash sprite particles are emitted continuously by updateFxParticles()
                     }
                     case DISMANTLER -> {
                         // Metallic spark sprite particles are emitted continuously by updateFxParticles()
@@ -4574,21 +5120,35 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void drawWasteItem(WasteItem item) {
         float ix = (float) item.getX();
         float iy = (float) item.getY();
+        float bounceZ = (float) item.getZ();
         int dropTicks = item.getSpawnDropTimer();
+        float drawY = iy;
 
-        if (item.isAirborne()) {
-            drawBox(ix + 6, iy + 36, 36, 10, new Color(0f, 0f, 0f, 0.35f), Color.CLEAR);
+        if (bounceZ > 0.5f || item.isPhysicsActive()) {
+            float shadowScale = Math.max(0.50f, 1f - bounceZ / 95f);
+            float sw = 32f * shadowScale;
+            float sh = 9f * shadowScale;
+            drawBox(ix + (46f - sw) / 2f, iy + 36f, sw, sh, new Color(0f, 0f, 0f, 0.38f * shadowScale), Color.CLEAR);
+            drawY = iy - bounceZ;
         } else if (dropTicks > 0) {
             drawBox(ix + 8, iy + 34, 30, 8, new Color(0f, 0f, 0f, 0.32f), Color.CLEAR);
-            iy -= (dropTicks * 2.2f);
+            drawY = iy - (dropTicks * 2.2f);
         }
 
+        Texture itemTex = assets.getItemSprite(item.getDisplayTag());
         batch.setColor(Color.WHITE);
-        batch.draw(assets.getItemSprite(item.getDisplayTag()), ix, V_HEIGHT - iy - 46, 46, 46);
+        batch.draw(itemTex,
+                ix, V_HEIGHT - drawY - 46f,
+                23f, 23f,
+                46f, 46f,
+                1f, 1f,
+                item.getRotation(),
+                0, 0, itemTex.getWidth(), itemTex.getHeight(),
+                false, false);
 
         if (item == highlightedItemP1 || item == highlightedItemP2) {
             boolean isP1 = (item == highlightedItemP1);
-            drawSelectionCorners(ix + 5f, iy + 2f, 36f, 34f,
+            drawSelectionCorners(ix + 5f, drawY + 2f, 36f, 34f,
                     isP1 ? Color.CYAN : Color.ORANGE);
         }
     }
@@ -4686,11 +5246,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         float headHalf = headW / 2f;
         float headLeft = px - headHalf;
 
-        // 1. Ground Shadow & Dash Aura
+        // 1. Ground Shadow
         drawBox(px - 17 * scale, py + 15 * scale, 34 * scale, 8 * scale, new Color(0f, 0f, 0f, 0.45f), Color.CLEAR);
-        if (p.isDashing() && renderFacing == p.getFacing()) {
-            drawBox(px - 24 * scale, py - 32 * scale + bob, 48 * scale, 54 * scale, new Color(0f, 1f, 1f, 0.28f), Color.CYAN);
-        }
 
         // 2. Back Hair Layer (Long / Ponytail behind body)
         if (hairStyle == 4 && renderFacing != Direction.UP) { // Long Flowing

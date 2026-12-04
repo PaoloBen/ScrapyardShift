@@ -57,6 +57,10 @@ public class ControlConfig {
 
     private final double[] padMoveX = { 0, 0 };
     private final double[] padMoveY = { 0, 0 };
+    private final double[] kbMoveX = { 0, 0 };
+    private final double[] kbMoveY = { 0, 0 };
+    private static final double KB_ACCEL_RATE = 7.5;  // ~0.13s ramp to full speed
+    private static final double KB_DECEL_RATE = 18.0; // ~0.055s crisp stop (no ice-skating)
     private final double[] padAimX = { 0, 0 };
     private final double[] padAimY = { 0, 0 };
     private final boolean[] padActionHeld = { false, false };
@@ -193,6 +197,8 @@ public class ControlConfig {
         padUiDpad[0] = padUiDpad[1] = padUiDpad[2] = padUiDpad[3] = false;
         menuStickX = 0;
 
+        updateKeyboardSmoothing(coopMode);
+
         connectedJids[0] = connectedJids[1] = -1;
         connectedNames[0] = connectedNames[1] = null;
 
@@ -250,6 +256,8 @@ public class ControlConfig {
             double scaled = Math.min(1.0, (mag - deadzone) / (0.95 - deadzone));
             padMoveX[playerIdx] = (lx / mag) * scaled;
             padMoveY[playerIdx] = (ly / mag) * scaled;
+            kbMoveX[playerIdx] = 0;
+            kbMoveY[playerIdx] = 0;
             if (Math.abs(padMoveX[playerIdx]) > Math.abs(menuStickX)) {
                 menuStickX = padMoveX[playerIdx];
             }
@@ -361,32 +369,56 @@ public class ControlConfig {
         }
     }
 
-    public double getMoveX(int playerIdx, boolean coopMode) {
-        double dx = 0;
-        if (playerIdx == 0) {
-            if (Gdx.input.isKeyPressed(getKey(Action.P1_LEFT)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.LEFT))) dx -= 1;
-            if (Gdx.input.isKeyPressed(getKey(Action.P1_RIGHT)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.RIGHT))) dx += 1;
-        } else {
-            if (Gdx.input.isKeyPressed(getKey(Action.P2_LEFT))) dx -= 1;
-            if (Gdx.input.isKeyPressed(getKey(Action.P2_RIGHT))) dx += 1;
+    private void updateKeyboardSmoothing(boolean coopMode) {
+        double dt = Math.min(0.05, Gdx.graphics.getDeltaTime());
+        for (int p = 0; p < 2; p++) {
+            double tx = 0;
+            double ty = 0;
+            if (p == 0) {
+                if (Gdx.input.isKeyPressed(getKey(Action.P1_LEFT)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.LEFT))) tx -= 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P1_RIGHT)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.RIGHT))) tx += 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P1_UP)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.UP))) ty -= 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P1_DOWN)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.DOWN))) ty += 1;
+            } else if (coopMode) {
+                if (Gdx.input.isKeyPressed(getKey(Action.P2_LEFT))) tx -= 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P2_RIGHT))) tx += 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P2_UP))) ty -= 1;
+                if (Gdx.input.isKeyPressed(getKey(Action.P2_DOWN))) ty += 1;
+            }
+
+            if (tx != 0 || ty != 0) {
+                padActiveControl[p] = false;
+                double len = Math.hypot(tx, ty);
+                tx /= len;
+                ty /= len;
+            }
+
+            kbMoveX[p] = approachAxis(kbMoveX[p], tx, dt);
+            kbMoveY[p] = approachAxis(kbMoveY[p], ty, dt);
         }
-        if (dx != 0) padActiveControl[playerIdx] = false;
-        if (dx == 0) dx = padMoveX[playerIdx];
-        return dx;
+    }
+
+    private double approachAxis(double cur, double target, double dt) {
+        boolean braking = (target == 0.0) || (cur * target < 0.0);
+        double step = (braking ? KB_DECEL_RATE : KB_ACCEL_RATE) * dt;
+        if (Math.abs(target - cur) <= step) {
+            return target;
+        }
+        return cur + Math.signum(target - cur) * step;
+    }
+
+    public double getMoveX(int playerIdx, boolean coopMode) {
+        if (Math.abs(padMoveX[playerIdx]) > 0.0 || Math.abs(padMoveY[playerIdx]) > 0.0) {
+            return padMoveX[playerIdx];
+        }
+        return kbMoveX[playerIdx];
     }
 
     public double getMoveY(int playerIdx, boolean coopMode) {
-        double dy = 0;
-        if (playerIdx == 0) {
-            if (Gdx.input.isKeyPressed(getKey(Action.P1_UP)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.UP))) dy -= 1;
-            if (Gdx.input.isKeyPressed(getKey(Action.P1_DOWN)) || (!coopMode && Gdx.input.isKeyPressed(Input.Keys.DOWN))) dy += 1;
-        } else {
-            if (Gdx.input.isKeyPressed(getKey(Action.P2_UP))) dy -= 1;
-            if (Gdx.input.isKeyPressed(getKey(Action.P2_DOWN))) dy += 1;
+        if (Math.abs(padMoveX[playerIdx]) > 0.0 || Math.abs(padMoveY[playerIdx]) > 0.0) {
+            return padMoveY[playerIdx];
         }
-        if (dy != 0) padActiveControl[playerIdx] = false;
-        if (dy == 0) dy = padMoveY[playerIdx];
-        return dy;
+        return kbMoveY[playerIdx];
     }
 
     public void notifyKeyboardMouseInput(int playerIdx) { padActiveControl[playerIdx] = false; }
