@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import model.item.BinType;
 import model.station.StationType;
 
@@ -233,6 +234,1476 @@ public class PixelArtGenerator {
         pm.fillRectangle(10, 14, 56, 40);
         pm.fillCircle(38, 24, 20);
         return pm;
+    }
+
+    public static Pixmap buildCurrencyIcon() {
+        Pixmap pm = new Pixmap(16, 16, Pixmap.Format.RGBA8888);
+        // Gold pixel coin with crisp outline & embossed credit bar
+        pm.setColor(Color.valueOf("181C20"));
+        pm.fillCircle(8, 8, 7);
+        pm.setColor(Color.valueOf("E1B12C"));
+        pm.fillCircle(8, 8, 6);
+        pm.setColor(Color.valueOf("FBC531"));
+        pm.fillCircle(7, 7, 5);
+        pm.setColor(Color.valueOf("FFF2A6"));
+        pm.fillRectangle(5, 4, 3, 2);
+        // Inner "$" / credit emblem
+        pm.setColor(Color.valueOf("8E6208"));
+        pm.fillRectangle(7, 4, 2, 8);
+        pm.fillRectangle(5, 5, 6, 2);
+        pm.fillRectangle(5, 9, 6, 2);
+        pm.fillRectangle(5, 7, 6, 1);
+        return pm;
+    }
+
+    public static Pixmap buildBeltHorizontalSprite() {
+        // 24x54 seamless horizontal tile (points RIGHT; auto-flips when belt runs LEFT)
+        Pixmap pm = new Pixmap(24, 54, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fill();
+        // Top & bottom metallic rails
+        pm.setColor(Color.valueOf("485460")); pm.fillRectangle(0, 1, 24, 3); pm.fillRectangle(0, 50, 24, 3);
+        pm.setColor(Color.valueOf("7F8FA6")); pm.fillRectangle(0, 1, 24, 1);
+        // Dark rubber track
+        pm.setColor(Color.valueOf("22272E")); pm.fillRectangle(0, 5, 24, 44);
+        pm.setColor(Color.valueOf("1B2026")); pm.fillRectangle(0, 5, 24, 3); pm.fillRectangle(0, 46, 24, 3);
+        // Repeating roller slat
+        pm.setColor(Color.valueOf("3B4450")); pm.fillRectangle(2, 6, 4, 42);
+        pm.setColor(Color.valueOf("576574")); pm.fillRectangle(3, 6, 2, 42);
+        // Subtle directional chevron pointing RIGHT
+        pm.setColor(Color.valueOf("2E3640"));
+        pm.fillRectangle(12, 22, 3, 2); pm.fillRectangle(14, 24, 3, 2);
+        pm.fillRectangle(16, 26, 3, 2);
+        pm.fillRectangle(14, 28, 3, 2); pm.fillRectangle(12, 30, 3, 2);
+        return pm;
+    }
+
+    public static Pixmap buildBeltVerticalSprite() {
+        // 54x24 seamless vertical tile (points DOWN; auto-flips when belt runs UP)
+        Pixmap pm = new Pixmap(54, 24, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fill();
+        // Left & right metallic rails
+        pm.setColor(Color.valueOf("485460")); pm.fillRectangle(1, 0, 3, 24); pm.fillRectangle(50, 0, 3, 24);
+        pm.setColor(Color.valueOf("7F8FA6")); pm.fillRectangle(1, 0, 1, 24);
+        // Dark rubber track
+        pm.setColor(Color.valueOf("22272E")); pm.fillRectangle(5, 0, 44, 24);
+        pm.setColor(Color.valueOf("1B2026")); pm.fillRectangle(5, 0, 3, 24); pm.fillRectangle(46, 0, 3, 24);
+        // Repeating roller slat
+        pm.setColor(Color.valueOf("3B4450")); pm.fillRectangle(6, 2, 42, 4);
+        pm.setColor(Color.valueOf("576574")); pm.fillRectangle(6, 3, 42, 2);
+        // Subtle directional chevron pointing DOWN
+        pm.setColor(Color.valueOf("2E3640"));
+        pm.fillRectangle(22, 12, 2, 3); pm.fillRectangle(24, 14, 2, 3);
+        pm.fillRectangle(26, 16, 2, 3);
+        pm.fillRectangle(28, 14, 2, 3); pm.fillRectangle(30, 12, 2, 3);
+        return pm;
+    }
+
+    public static Pixmap buildVentPipeSprite() {
+        // 24x22 seamless vertical incinerator exhaust vent segment
+        Pixmap pm = new Pixmap(24, 22, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(2, 0, 20, 22);
+        pm.setColor(Color.valueOf("3F4954")); pm.fillRectangle(3, 0, 18, 22);
+        pm.setColor(Color.valueOf("596675")); pm.fillRectangle(5, 0, 5, 22);
+        pm.setColor(Color.valueOf("2B323A")); pm.fillRectangle(16, 0, 5, 22);
+        // Raised steel flange collar
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(0, 8, 24, 7);
+        pm.setColor(Color.valueOf("6B7A8C")); pm.fillRectangle(1, 9, 22, 5);
+        pm.setColor(Color.valueOf("8FA0B5")); pm.fillRectangle(2, 9, 20, 1);
+        pm.setColor(Color.valueOf("353D47")); pm.fillRectangle(1, 13, 22, 1);
+        return pm;
+    }
+
+    public static Pixmap buildIntakePipeSprite() {
+        // 40x20 seamless vertical trash-chute pipe segment
+        Pixmap pm = new Pixmap(40, 20, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(3, 0, 34, 20);
+        pm.setColor(Color.valueOf("384F61")); pm.fillRectangle(4, 0, 32, 20);
+        pm.setColor(Color.valueOf("527087")); pm.fillRectangle(8, 0, 9, 20);
+        pm.setColor(Color.valueOf("253642")); pm.fillRectangle(27, 0, 9, 20);
+        // Bolted steel ring collar
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(0, 7, 40, 7);
+        pm.setColor(Color.valueOf("738B9E")); pm.fillRectangle(1, 8, 38, 5);
+        pm.setColor(Color.valueOf("9BB3C7")); pm.fillRectangle(2, 8, 36, 1);
+        pm.setColor(Color.valueOf("2F404D")); pm.fillRectangle(1, 12, 38, 1);
+        return pm;
+    }
+
+    public static Pixmap buildIntakeNozzleSprite() {
+        // 52x20 intake chute mouth with hazard trim & drop opening
+        Pixmap pm = new Pixmap(52, 20, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(0, 0, 52, 20);
+        pm.setColor(Color.valueOf("F2C21E")); pm.fillRectangle(2, 2, 48, 16);
+        pm.setColor(Color.valueOf("2E3D4D")); pm.fillRectangle(4, 4, 44, 12);
+        pm.setColor(Color.valueOf("4C637A")); pm.fillRectangle(6, 4, 40, 2);
+        // Dark chute opening at bottom
+        pm.setColor(Color.valueOf("0F141A")); pm.fillRectangle(8, 11, 36, 7);
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(6, 11, 40, 2);
+        return pm;
+    }
+
+    public static Pixmap buildCoinAnimSprite() {
+        // 16x112 vertical strip (7 frames of 16x16, matching Minecraft animated texture strips)
+        Pixmap pm = new Pixmap(16, 112, Pixmap.Format.RGBA8888);
+        int[] widths = { 4, 8, 12, 14, 12, 8, 4 };
+        Color out   = Color.valueOf("3B1725");
+        Color dark  = Color.valueOf("C43E1C");
+        Color mid   = Color.valueOf("F39C12");
+        Color gold  = Color.valueOf("FBC531");
+        Color shine = Color.valueOf("FFF5B8");
+
+        for (int f = 0; f < 7; f++) {
+            int oy = f * 16;
+            int w = widths[f];
+            int x0 = (16 - w) / 2;
+
+            // Outer silhouette (rounded corners on wider frames)
+            pm.setColor(out);
+            pm.fillRectangle(x0, oy + 3, w, 10);
+            pm.fillRectangle(x0 + 1, oy + 2, Math.max(2, w - 2), 12);
+            if (w >= 10) {
+                pm.fillRectangle(x0 + 2, oy + 1, w - 4, 14);
+            }
+
+            // Inner metallic body
+            int iw = Math.max(2, w - 2);
+            int ix = x0 + 1;
+            pm.setColor(mid);
+            pm.fillRectangle(ix, oy + 3, iw, 10);
+            if (w >= 10) {
+                pm.fillRectangle(ix + 1, oy + 2, Math.max(1, iw - 2), 12);
+            }
+
+            // Shading & highlight sweep based on rotation angle
+            if (w <= 4) {
+                pm.setColor(dark);  pm.fillRectangle(ix, oy + 4, 1, 8);
+                pm.setColor(gold);  pm.fillRectangle(ix + 1, oy + 3, 1, 9);
+                pm.setColor(shine); pm.fillRectangle(ix + 1, oy + 4, 1, 3);
+            } else if (w <= 8) {
+                pm.setColor(f < 3 ? dark : gold); pm.fillRectangle(ix, oy + 3, 2, 10);
+                pm.setColor(gold);                pm.fillRectangle(ix + 2, oy + 3, iw - 4, 10);
+                pm.setColor(f < 3 ? shine : dark); pm.fillRectangle(ix + iw - 2, oy + 3, 2, 10);
+                pm.setColor(shine);               pm.fillRectangle(ix + 2, oy + 4, 2, 3);
+            } else {
+                // Wide/full face with embossed center bar + specular glint
+                pm.setColor(gold);
+                pm.fillRectangle(ix + 1, oy + 3, iw - 2, 10);
+                pm.setColor(dark);
+                pm.fillRectangle(ix + iw - 3, oy + 8, 2, 4);
+                pm.fillRectangle(ix + 2, oy + 11, iw - 4, 2);
+                pm.setColor(shine);
+                pm.fillRectangle(ix + 2, oy + 3, 3, 2);
+                pm.fillRectangle(ix + 1, oy + 4, 2, 3);
+                // Embossed coin groove
+                pm.setColor(mid);
+                pm.fillRectangle(7, oy + 5, 2, 6);
+                pm.setColor(shine);
+                pm.fillRectangle(6, oy + 5, 1, 5);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildShutterDoorSprite() {
+        // 180x260 seamless horizontal tile: corrugated steel panels + integrated hazard stripe at bottom edge
+        Pixmap pm = new Pixmap(180, 260, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("2C343D")); pm.fill();
+
+        // Horizontal corrugated steel ribs
+        for (int y = 0; y < 236; y += 16) {
+            pm.setColor(Color.valueOf("3A4450")); pm.fillRectangle(0, y, 180, 4);
+            pm.setColor(Color.valueOf("222830")); pm.fillRectangle(0, y + 12, 180, 4);
+        }
+
+        // Vertical heavy blast-door seam & recessed plate dividers
+        pm.setColor(Color.valueOf("181C20"));
+        pm.fillRectangle(0, 0, 3, 236);
+        pm.fillRectangle(89, 0, 2, 236);
+        pm.fillRectangle(177, 0, 3, 236);
+
+        // Reinforced horizontal steel crossbeam with rivets
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(0, 106, 180, 24);
+        pm.setColor(Color.valueOf("4B5766")); pm.fillRectangle(0, 108, 180, 20);
+        pm.setColor(Color.valueOf("667587")); pm.fillRectangle(0, 108, 180, 3);
+        pm.setColor(Color.valueOf("2A313B")); pm.fillRectangle(0, 125, 180, 3);
+        for (int rx = 12; rx < 180; rx += 30) {
+            pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(rx, 115, 6, 6);
+            pm.setColor(Color.valueOf("8FA0B5")); pm.fillRectangle(rx + 1, 116, 3, 3);
+            // Upper & lower panel corner rivets
+            pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(rx, 24, 4, 4); pm.fillRectangle(rx, 204, 4, 4);
+            pm.setColor(Color.valueOf("6E7D8F")); pm.fillRectangle(rx, 24, 2, 2); pm.fillRectangle(rx, 204, 2, 2);
+        }
+
+        // Integrated diagonal yellow/black hazard bumper strip along the bottom 24px leading edge
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(0, 236, 180, 24);
+        for (int y = 239; y < 257; y++) {
+            for (int x = 0; x < 180; x++) {
+                int band = ((x + (y - 239)) / 18) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1E2329"));
+                pm.drawPixel(x, y);
+            }
+        }
+        pm.setColor(Color.valueOf("FFE57F")); pm.fillRectangle(0, 239, 180, 2);
+        pm.setColor(Color.valueOf("101418")); pm.fillRectangle(0, 257, 180, 3);
+        return pm;
+    }
+
+    public static Pixmap buildMapOceanTile() {
+        // 64x64 clean deep ocean tile with subtle staggered wave glints (no harsh horizontal bands)
+        Pixmap pm = new Pixmap(64, 64, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("103C66")); pm.fill();
+        pm.setColor(Color.valueOf("174D80"));
+        pm.fillRectangle(8, 14, 10, 2);  pm.fillRectangle(40, 24, 12, 2);
+        pm.fillRectangle(18, 44, 12, 2); pm.fillRectangle(48, 54, 10, 2);
+        pm.setColor(Color.valueOf("2A6CA3"));
+        pm.fillRectangle(10, 14, 5, 1);  pm.fillRectangle(43, 24, 6, 1);
+        pm.fillRectangle(21, 44, 5, 1);  pm.fillRectangle(50, 54, 4, 1);
+        return pm;
+    }
+
+    public static Pixmap buildMapBiomeTile(int biomeIdx) {
+        // 64x64 seamless terrain tile tailored to each of the 5 biomes
+        Pixmap pm = new Pixmap(64, 64, Pixmap.Format.RGBA8888);
+        switch (biomeIdx) {
+            case 0 -> { // Coastal Lush Grass
+                pm.setColor(Color.valueOf("2F7D4C")); pm.fill();
+                pm.setColor(Color.valueOf("286E42"));
+                for (int y = 0; y < 64; y += 16) {
+                    for (int x = ((y / 16) % 2) * 16; x < 64; x += 32) {
+                        pm.fillRectangle(x, y, 16, 16);
+                    }
+                }
+                pm.setColor(Color.valueOf("44A665"));
+                pm.fillRectangle(8, 10, 4, 2); pm.fillRectangle(42, 26, 4, 2);
+                pm.fillRectangle(18, 48, 4, 2); pm.fillRectangle(52, 54, 4, 2);
+                pm.setColor(Color.valueOf("FBC531")); pm.fillRectangle(10, 9, 2, 2);
+                pm.setColor(Color.valueOf("F5F6FA")); pm.fillRectangle(44, 25, 2, 2);
+            }
+            case 1 -> { // Mandaue Industrial Arid Yard
+                pm.setColor(Color.valueOf("7A6A47")); pm.fill();
+                pm.setColor(Color.valueOf("6B5C3D"));
+                pm.fillRectangle(0, 0, 64, 2); pm.fillRectangle(0, 32, 64, 2);
+                pm.fillRectangle(0, 0, 2, 64); pm.fillRectangle(32, 0, 2, 64);
+                pm.setColor(Color.valueOf("8F7D56"));
+                pm.fillRectangle(6, 8, 10, 3); pm.fillRectangle(38, 40, 12, 3);
+                pm.setColor(Color.valueOf("574B32"));
+                pm.fillRectangle(18, 22, 6, 4); pm.fillRectangle(48, 14, 5, 4);
+            }
+            case 2 -> { // Harbor Pier Deck
+                pm.setColor(Color.valueOf("2A5A6B")); pm.fill();
+                for (int y = 0; y < 64; y += 16) {
+                    pm.setColor(Color.valueOf("1F4552")); pm.fillRectangle(0, y, 64, 2);
+                    pm.setColor(Color.valueOf("367185")); pm.fillRectangle(0, y + 2, 64, 2);
+                    int seam = ((y / 16) % 2 == 0) ? 20 : 44;
+                    pm.setColor(Color.valueOf("1F4552")); pm.fillRectangle(seam, y, 2, 16);
+                    pm.setColor(Color.valueOf("7F8FA6"));
+                    pm.fillRectangle(seam - 4, y + 6, 2, 2);
+                    pm.fillRectangle(seam + 4, y + 6, 2, 2);
+                }
+            }
+            case 3 -> { // Highland Mountain Moss & Stone
+                pm.setColor(Color.valueOf("3C6B3B")); pm.fill();
+                pm.setColor(Color.valueOf("325931"));
+                pm.fillRectangle(4, 6, 20, 14); pm.fillRectangle(36, 36, 22, 16);
+                pm.setColor(Color.valueOf("5B6E63"));
+                pm.fillRectangle(10, 44, 12, 8); pm.fillRectangle(44, 10, 10, 8);
+                pm.setColor(Color.valueOf("7A8F82"));
+                pm.fillRectangle(11, 45, 8, 3); pm.fillRectangle(45, 11, 6, 3);
+            }
+            default -> { // Mega-Nexus Core Steel Grid
+                pm.setColor(Color.valueOf("4A262D")); pm.fill();
+                pm.setColor(Color.valueOf("361A20"));
+                pm.drawRectangle(0, 0, 32, 32); pm.drawRectangle(32, 0, 32, 32);
+                pm.drawRectangle(0, 32, 32, 32); pm.drawRectangle(32, 32, 32, 32);
+                pm.setColor(Color.valueOf("693640"));
+                pm.fillRectangle(4, 4, 24, 2); pm.fillRectangle(36, 36, 24, 2);
+                pm.setColor(Color.valueOf("E84118"));
+                pm.fillRectangle(14, 14, 4, 4); pm.fillRectangle(46, 46, 4, 4);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildMapPropSprite(int biomeIdx) {
+        // 32x32 distinct scenic prop per biome
+        Pixmap pm = new Pixmap(32, 32, Pixmap.Format.RGBA8888);
+        Color out = Color.valueOf("181C20");
+        switch (biomeIdx) {
+            case 0 -> { // Coastal Palm Tree
+                pm.setColor(new Color(0f, 0f, 0f, 0.30f)); pm.fillRectangle(8, 27, 16, 4);
+                pm.setColor(out); pm.fillRectangle(13, 14, 6, 15);
+                pm.setColor(Color.valueOf("A36A3B")); pm.fillRectangle(14, 15, 4, 13);
+                pm.setColor(Color.valueOf("7A4C27")); pm.fillRectangle(14, 19, 4, 2); pm.fillRectangle(14, 24, 4, 2);
+                // Fronds
+                pm.setColor(out);
+                pm.fillRectangle(4, 9, 24, 7); pm.fillRectangle(8, 5, 16, 11);
+                pm.setColor(Color.valueOf("2ECC71"));
+                pm.fillRectangle(5, 10, 22, 5); pm.fillRectangle(9, 6, 14, 9);
+                pm.setColor(Color.valueOf("58E08E")); pm.fillRectangle(10, 7, 12, 3);
+                pm.setColor(Color.valueOf("71583E")); pm.fillRectangle(13, 13, 3, 3); pm.fillRectangle(17, 13, 3, 3);
+            }
+            case 1 -> { // Industrial Storage Silo & Smokestack
+                pm.setColor(new Color(0f, 0f, 0f, 0.30f)); pm.fillRectangle(4, 27, 24, 4);
+                pm.setColor(out); pm.fillRectangle(20, 4, 7, 24); pm.fillRectangle(5, 12, 16, 16);
+                pm.setColor(Color.valueOf("7F8FA6")); pm.fillRectangle(21, 5, 5, 22);
+                pm.setColor(Color.valueOf("E84118")); pm.fillRectangle(21, 8, 5, 3);
+                pm.setColor(Color.valueOf("B8A476")); pm.fillRectangle(6, 13, 14, 14);
+                pm.setColor(Color.valueOf("D6C496")); pm.fillRectangle(8, 13, 4, 14);
+                pm.setColor(Color.valueOf("FBC531")); pm.fillRectangle(6, 19, 14, 3);
+            }
+            case 2 -> { // Harbor Shipping Container
+                pm.setColor(new Color(0f, 0f, 0f, 0.30f)); pm.fillRectangle(3, 25, 26, 5);
+                pm.setColor(out); pm.fillRectangle(3, 10, 26, 17);
+                pm.setColor(Color.valueOf("0984E3")); pm.fillRectangle(4, 11, 24, 15);
+                pm.setColor(Color.valueOf("74B9FF")); pm.fillRectangle(4, 11, 24, 3);
+                pm.setColor(Color.valueOf("065FA3"));
+                for (int cx = 8; cx <= 24; cx += 4) pm.fillRectangle(cx, 14, 2, 11);
+            }
+            case 3 -> { // Mountain Pine & Rock
+                pm.setColor(new Color(0f, 0f, 0f, 0.30f)); pm.fillRectangle(6, 27, 20, 4);
+                pm.setColor(out); pm.fillRectangle(13, 22, 6, 7);
+                pm.setColor(Color.valueOf("6B472B")); pm.fillRectangle(14, 23, 4, 5);
+                pm.setColor(out);
+                pm.fillRectangle(12, 4, 8, 6); pm.fillRectangle(8, 9, 16, 7); pm.fillRectangle(5, 15, 22, 9);
+                pm.setColor(Color.valueOf("216B3E"));
+                pm.fillRectangle(13, 5, 6, 5); pm.fillRectangle(9, 10, 14, 6); pm.fillRectangle(6, 16, 20, 7);
+                pm.setColor(Color.valueOf("329659"));
+                pm.fillRectangle(13, 5, 4, 3); pm.fillRectangle(10, 10, 9, 3); pm.fillRectangle(8, 16, 12, 3);
+            }
+            default -> { // Core Energy Pylon
+                pm.setColor(new Color(0f, 0f, 0f, 0.35f)); pm.fillRectangle(7, 27, 18, 4);
+                pm.setColor(out); pm.fillRectangle(8, 20, 16, 9); pm.fillRectangle(11, 8, 10, 13); pm.fillRectangle(13, 3, 6, 6);
+                pm.setColor(Color.valueOf("353B48")); pm.fillRectangle(9, 21, 14, 7); pm.fillRectangle(12, 9, 8, 12);
+                pm.setColor(Color.valueOf("E84118")); pm.fillRectangle(14, 4, 4, 4); pm.fillRectangle(13, 12, 6, 3);
+                pm.setColor(Color.valueOf("FBC531")); pm.fillRectangle(15, 5, 2, 2); pm.fillRectangle(14, 17, 4, 2);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildMapFacilitySprite(int biomeIdx) {
+        // 48x48 distinct MRF facility building icon per biome
+        Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);
+        Color out = Color.valueOf("181C20");
+        Color roof = switch (biomeIdx) {
+            case 0 -> Color.valueOf("2ECC71"); // Eco Green
+            case 1 -> Color.valueOf("E67E22"); // Foundry Orange
+            case 2 -> Color.valueOf("00A8FF"); // Harbor Cyan-Blue
+            case 3 -> Color.valueOf("27AE60"); // Highland Pine
+            default -> Color.valueOf("E84118"); // Mega-Core Crimson
+        };
+        Color wall = switch (biomeIdx) {
+            case 0 -> Color.valueOf("DCE4EC");
+            case 1 -> Color.valueOf("BFA988");
+            case 2 -> Color.valueOf("8FA8B8");
+            case 3 -> Color.valueOf("9AA89B");
+            default -> Color.valueOf("3A3F4B");
+        };
+        Color trim = switch (biomeIdx) {
+            case 4 -> Color.valueOf("00FFCC");
+            default -> Color.valueOf("FBC531");
+        };
+
+        // Ground shadow
+        pm.setColor(new Color(0f, 0f, 0f, 0.35f)); pm.fillRectangle(4, 41, 40, 6);
+        // Smokestack / Antenna tower
+        pm.setColor(out); pm.fillRectangle(32, 4, 9, 18);
+        pm.setColor(Color.valueOf("576574")); pm.fillRectangle(33, 5, 7, 16);
+        pm.setColor(trim); pm.fillRectangle(33, 8, 7, 3);
+        // Main factory body
+        pm.setColor(out); pm.fillRectangle(6, 18, 36, 26);
+        pm.setColor(wall); pm.fillRectangle(8, 20, 32, 22);
+        // Sloped roof
+        pm.setColor(out); pm.fillRectangle(4, 13, 40, 9);
+        pm.setColor(roof); pm.fillRectangle(6, 15, 36, 5);
+        pm.setColor(new Color(1f, 1f, 1f, 0.30f)); pm.fillRectangle(6, 15, 36, 2);
+        // Loading bay door + illuminated windows
+        pm.setColor(out); pm.fillRectangle(17, 30, 14, 12);
+        pm.setColor(Color.valueOf("2C343D")); pm.fillRectangle(18, 31, 12, 11);
+        pm.setColor(trim); pm.fillRectangle(18, 31, 12, 2);
+        pm.setColor(out); pm.fillRectangle(10, 24, 6, 5); pm.fillRectangle(32, 24, 6, 5);
+        pm.setColor(trim); pm.fillRectangle(11, 25, 4, 3); pm.fillRectangle(33, 25, 4, 3);
+        return pm;
+    }
+
+    public static Pixmap buildMapRoadTile(boolean unlocked) {
+        // 16x16 cobblestone highway node tile
+        Pixmap pm = new Pixmap(16, 16, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(1, 1, 14, 14);
+        pm.setColor(unlocked ? Color.valueOf("F2C21E") : Color.valueOf("404B57"));
+        pm.fillRectangle(2, 2, 12, 12);
+        pm.setColor(unlocked ? Color.valueOf("FFE57F") : Color.valueOf("596775"));
+        pm.fillRectangle(3, 3, 10, 3);
+        pm.setColor(unlocked ? Color.valueOf("B8860B") : Color.valueOf("2C343D"));
+        pm.fillRectangle(3, 11, 10, 2);
+        pm.fillRectangle(7, 3, 2, 10);
+        return pm;
+    }
+
+    public static Pixmap buildMapIslandSprite(int biomeIdx) {
+        // 250x130 organic sculpted island with curved bays, 3D south cliff, white surf, & turquoise halo
+        int w = 250, h = 130;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+
+        Color landMain = switch (biomeIdx) {
+            case 0 -> Color.valueOf("2E8C4D"); // Coastal Lush Grass
+            case 1 -> Color.valueOf("9C865A"); // Industrial Arid Yard
+            case 2 -> Color.valueOf("3A6E7D"); // Harbor Slate-Teal
+            case 3 -> Color.valueOf("3E7A48"); // Highland Alpine Moss
+            default -> Color.valueOf("572B34"); // Mega-Core Volcanic Plate
+        };
+        Color landHi = switch (biomeIdx) {
+            case 0 -> Color.valueOf("48B862");
+            case 1 -> Color.valueOf("B8A070");
+            case 2 -> Color.valueOf("4E8C9E");
+            case 3 -> Color.valueOf("589E5E");
+            default -> Color.valueOf("753A46");
+        };
+        Color landSh = switch (biomeIdx) {
+            case 0 -> Color.valueOf("216B3A");
+            case 1 -> Color.valueOf("7D6A46");
+            case 2 -> Color.valueOf("2A525E");
+            case 3 -> Color.valueOf("2C5935");
+            default -> Color.valueOf("3D1D24");
+        };
+        Color shoreCol = switch (biomeIdx) {
+            case 0 -> Color.valueOf("F0D992"); // Golden Sand Beach
+            case 1 -> Color.valueOf("C4B08B"); // Dusty Bank
+            case 2 -> Color.valueOf("95A5B3"); // Pier Concrete Rim
+            case 3 -> Color.valueOf("C9BE9C"); // Rocky Gravel Shore
+            default -> Color.valueOf("7A4C48"); // Scorched Basalt Rim
+        };
+        Color cliffCol = switch (biomeIdx) {
+            case 0 -> Color.valueOf("A87943");
+            case 1 -> Color.valueOf("6E583B");
+            case 2 -> Color.valueOf("4B5A66");
+            case 3 -> Color.valueOf("616E66");
+            default -> Color.valueOf("2B191E");
+        };
+        Color cliffDark = Color.valueOf("231F26");
+        Color shallow   = new Color(0.16f, 0.72f, 0.88f, 0.72f);
+        Color shallowOut = new Color(0.10f, 0.50f, 0.76f, 0.35f);
+        Color foam      = Color.valueOf("EBF9FF");
+        Color outline   = Color.valueOf("18222B");
+
+        double seed = biomeIdx * 1.65 + 0.7;
+        boolean[][] landMask = new boolean[w][h];
+        double[][] distMap = new double[w][h];
+
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double nx = (x - 125.0) / 104.0;
+                double ny = (y - 63.0) / 43.0;
+                double ang = Math.atan2(ny, nx);
+                double rEdge = 1.0
+                        + 0.085 * Math.sin(3.0 * ang + seed)
+                        + 0.055 * Math.cos(5.0 * ang - seed * 1.4)
+                        + 0.038 * Math.sin(7.0 * ang + seed * 2.1)
+                        + 0.022 * Math.cos(11.0 * ang + seed * 0.8);
+                double d = Math.hypot(nx, ny) / rEdge;
+                distMap[x][y] = d;
+                landMask[x][y] = (d <= 0.965);
+            }
+        }
+
+        // Pass 1: Shallow turquoise halo, choppy white foam rim, & 3D south cliff embankment
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double d = distMap[x][y];
+                double ang = Math.atan2((y - 63.0) / 43.0, (x - 125.0) / 104.0);
+                double ripple = 0.015 * Math.sin(ang * 22.0 + seed * 3.0);
+
+                if (d > 0.965) {
+                    // Check if directly beneath southern land edge -> draw 3D vertical cliff face
+                    boolean underCliff = false;
+                    int cliffDepth = 0;
+                    for (int cy = 1; cy <= 7; cy++) {
+                        if (y - cy >= 0 && landMask[x][y - cy]) {
+                            underCliff = true;
+                            cliffDepth = cy;
+                            break;
+                        }
+                    }
+                    if (underCliff) {
+                        pm.setColor(cliffDepth == 7 ? outline : (cliffDepth >= 5 ? cliffDark : cliffCol));
+                        pm.drawPixel(x, y);
+                    } else if (d <= 1.018 + ripple * 0.5) {
+                        pm.setColor(foam);
+                        pm.drawPixel(x, y);
+                    } else if (d <= 1.058) {
+                        pm.setColor(shallow);
+                        pm.drawPixel(x, y);
+                    } else if (d <= 1.095) {
+                        pm.setColor(shallowOut);
+                        pm.drawPixel(x, y);
+                    }
+                }
+            }
+        }
+
+        // Pass 2: Sculpted shoreline + textured inner biome ground
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (!landMask[x][y]) continue;
+                double d = distMap[x][y];
+
+                boolean edge = (x == 0 || y == 0 || x == w - 1 || y == h - 1
+                        || !landMask[x - 1][y] || !landMask[x + 1][y]
+                        || !landMask[x][y - 1] || !landMask[x][y + 1]);
+                if (edge) {
+                    pm.setColor(outline);
+                    pm.drawPixel(x, y);
+                    continue;
+                }
+
+                if (d > 0.895) {
+                    pm.setColor(((x + y) % 5 == 0) ? cliffCol : shoreCol);
+                    pm.drawPixel(x, y);
+                } else {
+                    // Organic elevation hills & biome surface textures
+                    double hill = Math.sin(x * 0.085 + seed) * Math.cos(y * 0.11 - seed);
+                    Color c = landMain;
+                    if (biomeIdx == 2) {
+                        // Harbor pier planks & steel deck lines
+                        c = (y % 7 == 0) ? landSh : ((y % 7 == 1) ? landHi : landMain);
+                    } else if (biomeIdx == 4) {
+                        // Mega-Core armored steel panels with subtle crimson cracks
+                        c = (x % 16 == 0 || y % 16 == 0) ? landSh : (hill > 0.35 ? landHi : landMain);
+                        if (hill > 0.78 && (x + y) % 3 == 0) c = Color.valueOf("E84118");
+                    } else {
+                        if (hill > 0.28) c = landHi;
+                        else if (hill < -0.32) c = landSh;
+                    }
+                    pm.setColor(c);
+                    pm.drawPixel(x, y);
+                }
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildMapLandmarkSprite(int biomeIdx) {
+        // 140x100 distinct biome landmarks: coastal hills/lighthouse, industrial skyline, harbor, alpine peaks, citadel
+        Pixmap pm = new Pixmap(140, 100, Pixmap.Format.RGBA8888);
+        Color out = Color.valueOf("181C20");
+
+        switch (biomeIdx) {
+            case 0 -> { // Coastal Green Rolling Hills + Striped Lighthouse + Eco Wind Turbines
+                drawCoastalHill(pm, 38, 94, 34, 36, Color.valueOf("329452"), Color.valueOf("226E3B"), Color.valueOf("52C46E"), out);
+                drawCoastalHill(pm, 102, 94, 34, 32, Color.valueOf("329452"), Color.valueOf("226E3B"), Color.valueOf("52C46E"), out);
+                drawCoastalHill(pm, 70, 95, 42, 46, Color.valueOf("3BA85D"), Color.valueOf("277D44"), Color.valueOf("68D67E"), out);
+
+                // Coastal Red-and-White Striped Lighthouse on left ridge
+                pm.setColor(out); pm.fillRectangle(27, 36, 16, 56);
+                pm.setColor(Color.valueOf("F2F5F8")); pm.fillRectangle(28, 37, 14, 54);
+                pm.setColor(Color.valueOf("D63031"));
+                pm.fillRectangle(28, 46, 14, 8);
+                pm.fillRectangle(28, 64, 14, 8);
+                pm.fillRectangle(28, 82, 14, 9);
+                pm.setColor(Color.valueOf("B8C2CC")); pm.fillRectangle(38, 37, 4, 54);
+                // Lighthouse gallery, glowing lantern room, & cap
+                pm.setColor(out); pm.fillRectangle(24, 33, 22, 4); pm.fillRectangle(29, 23, 12, 11);
+                pm.fillRectangle(27, 19, 16, 5); pm.fillRectangle(31, 15, 8, 5);
+                pm.setColor(Color.valueOf("FBC531")); pm.fillRectangle(30, 24, 10, 9);
+                pm.setColor(Color.WHITE); pm.fillRectangle(32, 25, 4, 7);
+                pm.setColor(Color.valueOf("D63031")); pm.fillRectangle(28, 20, 14, 3); pm.fillRectangle(32, 16, 6, 4);
+
+                // Two crisp white eco wind turbines on the right hills
+                drawWindTurbine(pm, 94, 66, 32, out);
+                drawWindTurbine(pm, 118, 72, 26, out);
+            }
+            case 1 -> { // Industrial Skyline: Skyrises, Brick Foundry, & Smokestacks (smoke animated live!)
+                drawSkyrise(pm, 48, 22, 28, 72, Color.valueOf("637382"), Color.valueOf("45515C"), Color.valueOf("FFE57F"), out);
+                drawSkyrise(pm, 74, 34, 24, 60, Color.valueOf("7D6A52"), Color.valueOf("5C4D3B"), Color.valueOf("FBC531"), out);
+                for (int sx : new int[]{ 24, 104, 116 }) {
+                    int top = (sx == 104) ? 18 : 30;
+                    pm.setColor(out); pm.fillRectangle(sx, top, 10, 94 - top);
+                    pm.setColor(Color.valueOf("95A5A6")); pm.fillRectangle(sx + 1, top + 1, 8, 92 - top);
+                    pm.setColor(Color.valueOf("E84118"));
+                    pm.fillRectangle(sx + 1, top + 5, 8, 4);
+                    pm.fillRectangle(sx + 1, top + 14, 8, 4);
+                }
+                pm.setColor(out); pm.fillRectangle(16, 66, 46, 28);
+                pm.setColor(Color.valueOf("B5543B")); pm.fillRectangle(17, 67, 44, 26);
+                pm.setColor(Color.valueOf("8C3C27")); pm.fillRectangle(17, 67, 44, 5);
+                pm.setColor(Color.valueOf("FBC531"));
+                for (int wx = 22; wx <= 52; wx += 10) pm.fillRectangle(wx, 77, 6, 7);
+            }
+            case 2 -> { // Harbor Port Skyline: Glass Skyrises + Giant Gantry Cargo Crane
+                drawSkyrise(pm, 22, 34, 24, 60, Color.valueOf("3B7A9E"), Color.valueOf("265570"), Color.valueOf("8CE8FF"), out);
+                drawSkyrise(pm, 44, 14, 30, 80, Color.valueOf("4C9AC2"), Color.valueOf("326F91"), Color.valueOf("C7F7FF"), out);
+                drawSkyrise(pm, 72, 28, 22, 66, Color.valueOf("356C8C"), Color.valueOf("224A61"), Color.valueOf("FFE57F"), out);
+                pm.setColor(out); pm.fillRectangle(58, 4, 3, 12);
+                pm.setColor(Color.valueOf("E84118")); pm.fillRectangle(58, 3, 3, 3);
+                pm.setColor(out);
+                pm.fillRectangle(104, 36, 7, 58); pm.fillRectangle(122, 36, 7, 58);
+                pm.fillRectangle(94, 34, 42, 7);
+                pm.setColor(Color.valueOf("E84118"));
+                pm.fillRectangle(105, 37, 5, 56); pm.fillRectangle(123, 37, 5, 56);
+                pm.fillRectangle(95, 35, 40, 5);
+                pm.setColor(Color.WHITE);
+                pm.fillRectangle(105, 48, 5, 5); pm.fillRectangle(123, 48, 5, 5);
+                pm.fillRectangle(105, 68, 5, 5); pm.fillRectangle(123, 68, 5, 5);
+            }
+            case 3 -> { // Clean Jagged Snow-Capped Alpine Peaks (no summit dome!)
+                drawJaggedPeak(pm, 36, 94, 34, 58, Color.valueOf("6C7A89"), Color.valueOf("465362"), Color.valueOf("EDF6FF"), out);
+                drawJaggedPeak(pm, 102, 94, 32, 54, Color.valueOf("6C7A89"), Color.valueOf("465362"), Color.valueOf("EDF6FF"), out);
+                drawJaggedPeak(pm, 70, 95, 40, 80, Color.valueOf("7F8FA6"), Color.valueOf("526070"), Color.WHITE, out);
+            }
+            default -> { // Clean Mega-Nexus Citadel Skyline (no blast circle!)
+                drawSkyrise(pm, 18, 36, 24, 58, Color.valueOf("353B48"), Color.valueOf("21252E"), Color.valueOf("E84118"), out);
+                drawSkyrise(pm, 98, 36, 24, 58, Color.valueOf("353B48"), Color.valueOf("21252E"), Color.valueOf("E84118"), out);
+                drawSkyrise(pm, 44, 22, 52, 72, Color.valueOf("2A2F3A"), Color.valueOf("1B1F26"), Color.valueOf("00FFCC"), out);
+                // Central Reactor Spire & Clean Illuminated Core Column
+                pm.setColor(out); pm.fillRectangle(62, 6, 16, 20);
+                pm.setColor(Color.valueOf("485460")); pm.fillRectangle(63, 7, 14, 18);
+                pm.setColor(Color.valueOf("00FFCC")); pm.fillRectangle(65, 10, 10, 4); pm.fillRectangle(65, 17, 10, 3);
+                // Ground-level armored entrance bay
+                pm.setColor(out); pm.fillRectangle(60, 74, 20, 20);
+                pm.setColor(Color.valueOf("181C20")); pm.fillRectangle(62, 76, 16, 18);
+                pm.setColor(Color.valueOf("00FFCC")); pm.fillRectangle(62, 76, 16, 2);
+            }
+        }
+        return pm;
+    }
+
+    private static void drawCoastalHill(Pixmap pm, int cx, int baseY, int rx, int peakH,
+                                        Color body, Color shade, Color highlight, Color out) {
+        for (int dy = 0; dy <= peakH; dy++) {
+            double t = (double) dy / peakH;
+            int halfW = (int) Math.round(rx * Math.pow(Math.sin(t * Math.PI * 0.5), 0.72));
+            int y = baseY - peakH + dy;
+            if (y < 0 || y >= pm.getHeight()) continue;
+            for (int dx = -halfW; dx <= halfW; dx++) {
+                int x = cx + dx;
+                if (x < 0 || x >= pm.getWidth()) continue;
+                if (dy == 0 || dx <= -halfW + 1 || dx >= halfW - 1) {
+                    pm.setColor(out);
+                } else if (t < 0.24 && dx < halfW * 0.2) {
+                    pm.setColor(highlight);
+                } else {
+                    pm.setColor(dx > halfW * 0.25 ? shade : body);
+                }
+                pm.drawPixel(x, y);
+            }
+        }
+    }
+
+    private static void drawWindTurbine(Pixmap pm, int cx, int baseY, int mastH, Color out) {
+        int hubY = baseY - mastH;
+        pm.setColor(out); pm.fillRectangle(cx - 2, hubY, 5, mastH);
+        pm.setColor(Color.valueOf("EBF2F7")); pm.fillRectangle(cx - 1, hubY + 1, 3, mastH - 1);
+        // 3 crisp turbine blades
+        pm.setColor(out);
+        pm.fillRectangle(cx - 1, hubY - 12, 3, 12);
+        pm.drawLine(cx, hubY, cx + 10, hubY + 7); pm.drawLine(cx, hubY + 1, cx + 10, hubY + 8);
+        pm.drawLine(cx, hubY, cx - 10, hubY + 6); pm.drawLine(cx, hubY + 1, cx - 10, hubY + 7);
+        pm.setColor(Color.WHITE);
+        pm.fillRectangle(cx, hubY - 11, 1, 10);
+        pm.drawLine(cx + 1, hubY + 1, cx + 9, hubY + 7);
+        pm.drawLine(cx - 1, hubY + 1, cx - 9, hubY + 6);
+        pm.setColor(out); pm.fillCircle(cx, hubY, 2);
+        pm.setColor(Color.valueOf("00A8FF")); pm.drawPixel(cx, hubY);
+    }
+
+    private static void drawRoundedPeak(Pixmap pm, int cx, int baseY, int rx, int peakH,
+                                        Color body, Color shade, Color snow, Color out) {
+        for (int dy = 0; dy <= peakH; dy++) {
+            double t = (double) dy / peakH; // 0 at top, 1 at base
+            int halfW = (int) Math.round(rx * Math.pow(Math.sin(t * Math.PI * 0.5), 0.58));
+            int y = baseY - peakH + dy;
+            if (y < 0 || y >= pm.getHeight()) continue;
+            for (int dx = -halfW; dx <= halfW; dx++) {
+                int x = cx + dx;
+                if (x < 0 || x >= pm.getWidth()) continue;
+                boolean border = (dy == 0 || dx <= -halfW + 1 || dx >= halfW - 1);
+                if (border) {
+                    pm.setColor(out);
+                } else {
+                    double snowLine = 0.36 + 0.07 * Math.sin(dx * 0.35);
+                    if (t < snowLine) {
+                        pm.setColor(dx > halfW * 0.35 ? Color.valueOf("D8F2FF") : snow);
+                    } else {
+                        pm.setColor(dx > halfW * 0.25 ? shade : body);
+                    }
+                }
+                pm.drawPixel(x, y);
+            }
+        }
+    }
+
+    private static void drawJaggedPeak(Pixmap pm, int cx, int baseY, int rx, int peakH,
+                                       Color body, Color shade, Color snow, Color out) {
+        for (int dy = 0; dy <= peakH; dy++) {
+            double t = (double) dy / peakH;
+            int halfW = (int) Math.round(rx * t);
+            int y = baseY - peakH + dy;
+            if (y < 0 || y >= pm.getHeight()) continue;
+            for (int dx = -halfW; dx <= halfW; dx++) {
+                int x = cx + dx;
+                if (x < 0 || x >= pm.getWidth()) continue;
+                if (dy == 0 || dx <= -halfW + 1 || dx >= halfW - 1) {
+                    pm.setColor(out);
+                } else {
+                    double snowLine = 0.38 + 0.08 * Math.cos(dx * 0.45);
+                    if (t < snowLine) {
+                        pm.setColor(dx > 2 ? Color.valueOf("CFE6F5") : snow);
+                    } else {
+                        pm.setColor(dx > 2 ? shade : body);
+                    }
+                }
+                pm.drawPixel(x, y);
+            }
+        }
+    }
+
+    private static void drawSkyrise(Pixmap pm, int x, int y, int w, int h,
+                                    Color wall, Color shade, Color winCol, Color out) {
+        pm.setColor(out); pm.fillRectangle(x, y, w, h);
+        pm.setColor(wall); pm.fillRectangle(x + 1, y + 1, w - 2, h - 2);
+        pm.setColor(shade); pm.fillRectangle(x + w - Math.max(4, w / 3), y + 1, Math.max(3, w / 3 - 1), h - 2);
+        pm.setColor(new Color(1f, 1f, 1f, 0.28f)); pm.fillRectangle(x + 1, y + 1, w - 2, 2);
+        for (int wy = y + 6; wy < y + h - 8; wy += 7) {
+            for (int wx = x + 4; wx < x + w - 6; wx += 6) {
+                pm.setColor(((wx + wy) % 5 == 0) ? shade : winCol);
+                pm.fillRectangle(wx, wy, 3, 4);
+            }
+        }
+    }
+
+    public static Pixmap buildMapHorizonCloudSprite() {
+        // 160x88 billowing Yoshi's Island horizon cumulus cloud (bright white + mint-cyan lower shade)
+        Pixmap pm = new Pixmap(160, 88, Pixmap.Format.RGBA8888);
+        Color white = Color.valueOf("FFFFFF");
+        Color mint  = Color.valueOf("D8F6F2");
+        int[][] lobes = {
+                { 28, 76, 22 }, { 54, 62, 26 }, { 84, 48, 30 }, { 104, 24, 18 },
+                { 118, 56, 26 }, { 138, 74, 20 }, { 78, 74, 28 }
+        };
+        pm.setColor(mint);
+        for (int[] l : lobes) pm.fillCircle(l[0] + 4, l[1] + 4, l[2]);
+        pm.setColor(white);
+        for (int[] l : lobes) pm.fillCircle(l[0], l[1], l[2] - 2);
+        pm.fillRectangle(12, 74, 136, 14);
+        return pm;
+    }
+
+    public static Pixmap buildMapFloatCloudSprite() {
+        // 64x36 crisp-outlined puffy foreground cloud (drifts over mountains & skyrises)
+        Pixmap pm = new Pixmap(64, 36, Pixmap.Format.RGBA8888);
+        Color out = Color.valueOf("18222B");
+        Color white = Color.WHITE;
+        Color belly = Color.valueOf("B8EEFF");
+        int[][] lobes = { { 16, 21, 10 }, { 30, 15, 13 }, { 46, 20, 11 }, { 32, 22, 11 } };
+        pm.setColor(out);
+        for (int[] l : lobes) pm.fillCircle(l[0], l[1], l[2] + 2);
+        pm.setColor(belly);
+        for (int[] l : lobes) pm.fillCircle(l[0], l[1], l[2]);
+        pm.setColor(white);
+        for (int[] l : lobes) pm.fillCircle(l[0], l[1] - 2, Math.max(4, l[2] - 2));
+        return pm;
+    }
+
+    public static Pixmap buildMapPathBrush() {
+        // 16x16 smooth pixel disc for rendering continuous curved spline roads
+        Pixmap pm = new Pixmap(16, 16, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.WHITE);
+        pm.fillCircle(8, 8, 7);
+        return pm;
+    }
+
+    public static Pixmap buildMapOceanAnimSprite() {
+        // 128x744 vertical strip: 4 seamless 128x186 frames of Sonic 3-style vibrant perspective ocean!
+        int w = 128, fh = 186, frames = 4;
+        Pixmap pm = new Pixmap(w, fh * frames, Pixmap.Format.RGBA8888);
+
+        Color deepTop   = Color.valueOf("0A2FC4");
+        Color deepBot   = Color.valueOf("051A8F");
+        Color swellBlue = Color.valueOf("1B5CFF");
+        Color cyanGlint = Color.valueOf("4AC0FF");
+        Color whitePeak = Color.valueOf("EDFCFF");
+
+        // Perspective-spaced wave rows: tight near horizon (y=0), wide in foreground (y=185)
+        int numRows = 20;
+        for (int f = 0; f < frames; f++) {
+            int oy = f * fh;
+
+            // 1. Vibrant royal-to-cobalt water gradient
+            for (int y = 0; y < fh; y++) {
+                float grad = y / (float) (fh - 1);
+                float r = deepTop.r + (deepBot.r - deepTop.r) * grad;
+                float g = deepTop.g + (deepBot.g - deepTop.g) * grad;
+                float b = deepTop.b + (deepBot.b - deepTop.b) * grad;
+                pm.setColor(r, g, b, 1f);
+                pm.drawLine(0, oy + y, w - 1, oy + y);
+            }
+
+            // 2. Crisp shimmering Sonic 3 horizon surf line (top 3px of frame)
+            pm.setColor(cyanGlint);
+            pm.fillRectangle(0, oy, w, 2);
+            for (int x = 0; x < w; x++) {
+                int sx = (x + f * 4) % w;
+                if ((sx % 16) < 9 || (sx % 23) < 4) {
+                    pm.setColor(whitePeak);
+                    pm.drawPixel(x, oy);
+                }
+                if (((sx + 7) % 14) < 4) {
+                    pm.setColor(whitePeak);
+                    pm.drawPixel(x, oy + 1);
+                }
+            }
+
+            // 3. Perspective-scaled animated shimmer bands (seamless wrap on X!)
+            for (int row = 0; row < numRows; row++) {
+                float t = (row + 0.65f) / numRows;
+                float persp = (float) Math.pow(t, 1.68); // Bunches tightly at horizon, spreads near camera
+                int y = 4 + Math.min(fh - 6, (int) (persp * (fh - 10)));
+                int thick = (persp > 0.68f) ? 3 : (persp > 0.28f ? 2 : 1);
+                int streakCount = (persp < 0.25f) ? 4 : (persp < 0.65f ? 3 : 2);
+                int baseLen = (int) (4 + persp * 26);
+
+                // Subtle alternating wave ripple per frame (alive without scrolling across the map)
+                int dir = (row % 2 == 0) ? 1 : -1;
+                int waveShift = (int) Math.round(Math.sin((f * Math.PI * 0.5) + row * 1.1) * (2.0 + persp * 3.0)) * dir;
+
+                for (int k = 0; k < streakCount; k++) {
+                    int baseX = ((row * 37 + k * (w / streakCount) + (k * 13)) % w);
+                    int startX = baseX + waveShift;
+                    int len = baseLen + ((row + k) % 3) * (int) (2 + persp * 4);
+                    int twinklePhase = (f + row + k) % 4;
+
+                    // Outer bright royal-blue wave swell
+                    drawWrappedHBar(pm, w, startX - 2, oy + y, len + 4, thick, swellBlue);
+
+                    // Mid electric cyan reflection core
+                    int cyanLen = Math.max(2, (int) (len * (twinklePhase == 1 || twinklePhase == 2 ? 0.68f : 0.45f)));
+                    int cyanOff = (len - cyanLen) / 2;
+                    drawWrappedHBar(pm, w, startX + cyanOff, oy + y, cyanLen, Math.max(1, thick - 1), cyanGlint);
+
+                    // Sparkling white highlight fleck that twinkles across frames
+                    if (twinklePhase == 0 || twinklePhase == 2) {
+                        int whiteLen = Math.max(1, (int) (cyanLen * (twinklePhase == 0 ? 0.48f : 0.28f)));
+                        int whiteOff = (len - whiteLen) / 2 + (twinklePhase == 2 ? 1 : 0);
+                        drawWrappedHBar(pm, w, startX + whiteOff, oy + y, whiteLen, 1, whitePeak);
+                    }
+                }
+            }
+        }
+        return pm;
+    }
+
+    private static void drawWrappedHBar(Pixmap pm, int texW, int x, int y, int len, int h, Color col) {
+        pm.setColor(col);
+        for (int dy = 0; dy < h; dy++) {
+            int py = y + dy;
+            if (py < 0 || py >= pm.getHeight()) continue;
+            for (int dx = 0; dx < len; dx++) {
+                int px = ((x + dx) % texW + texW) % texW;
+                pm.drawPixel(px, py);
+            }
+        }
+    }
+
+    public static Pixmap buildMapBoatDockSprite() {
+        // 54x28 wooden harbor pier extending left off Island 1's western beach
+        Pixmap pm = new Pixmap(54, 28, Pixmap.Format.RGBA8888);
+        Color out      = Color.valueOf("181C20");
+        Color woodTop  = Color.valueOf("C48A4E");
+        Color woodHi   = Color.valueOf("DFA768");
+        Color woodMid  = Color.valueOf("9C6836");
+        Color woodDark = Color.valueOf("6E4622");
+        Color foam     = Color.valueOf("EBF9FF");
+        Color cyan     = Color.valueOf("4AC0FF");
+
+        // 4 timber support pilings descending into the water with splash foam rings
+        int[] pilings = { 7, 19, 31, 43 };
+        for (int px : pilings) {
+            pm.setColor(out);      pm.fillRectangle(px, 14, 5, 11);
+            pm.setColor(woodDark); pm.fillRectangle(px + 1, 15, 3, 9);
+            pm.setColor(woodMid);  pm.fillRectangle(px + 1, 15, 1, 8);
+            // Waterline foam around each piling base
+            pm.setColor(cyan); pm.fillRectangle(px - 2, 24, 9, 2);
+            pm.setColor(foam); pm.fillRectangle(px - 1, 24, 7, 1);
+        }
+
+        // Main horizontal pier deck (right end x=48..53 anchors onto Island 1's beach)
+        pm.setColor(out);      pm.fillRectangle(3, 7, 50, 10);
+        pm.setColor(woodTop);  pm.fillRectangle(4, 8, 48, 6);
+        pm.setColor(woodHi);   pm.fillRectangle(4, 8, 48, 2);
+        pm.setColor(woodDark); pm.fillRectangle(4, 14, 48, 2);
+
+        // Individual vertical wooden deck planks
+        for (int x = 8; x < 51; x += 4) {
+            pm.setColor(woodMid);  pm.fillRectangle(x, 8, 1, 6);
+            pm.setColor(out);      pm.drawPixel(x, 14);
+        }
+
+        // Mooring bollards along pier + warm harbor lantern on the outer left tip
+        int[] posts = { 18, 34 };
+        for (int bx : posts) {
+            pm.setColor(out);      pm.fillRectangle(bx, 4, 5, 6);
+            pm.setColor(woodMid);  pm.fillRectangle(bx + 1, 5, 3, 4);
+            pm.setColor(woodHi);   pm.fillRectangle(bx + 1, 5, 3, 1);
+        }
+        // Coiled mooring rope resting beside the middle bollard
+        pm.setColor(out); pm.fillRectangle(24, 9, 6, 4);
+        pm.setColor(Color.valueOf("E6C88A")); pm.fillRectangle(25, 10, 4, 2);
+
+        // Harbor lantern post on the far-left tip of the dock
+        pm.setColor(out); pm.fillRectangle(5, 2, 5, 9);
+        pm.setColor(woodDark); pm.fillRectangle(6, 6, 3, 4);
+        pm.setColor(Color.valueOf("FBC531")); pm.fillRectangle(6, 3, 3, 3);
+        pm.setColor(Color.WHITE); pm.drawPixel(7, 4);
+        pm.setColor(Color.valueOf("D63031")); pm.fillRectangle(5, 1, 5, 2);
+        return pm;
+    }
+
+    public static Pixmap buildMapSkyBackdropSprite() {
+        // 128x148 seamless horizontal Sonic 3-style 16-bit dithered sky gradient
+        int w = 128, h = 148;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+
+        Color[] bands = {
+                Color.valueOf("1B46DF"), // Deep Sonic 3 royal blue zenith
+                Color.valueOf("2459EB"), // Upper azure
+                Color.valueOf("3373F5"), // Mid sky blue
+                Color.valueOf("4C93FA"), // Lower bright sky
+                Color.valueOf("77BCFF")  // Horizon atmospheric glow
+        };
+        int[] splits = { 0, 34, 68, 102, 128, h };
+
+        for (int y = 0; y < h; y++) {
+            int bandIdx = bands.length - 1;
+            for (int b = 0; b < bands.length; b++) {
+                if (y < splits[b + 1]) {
+                    bandIdx = b;
+                    break;
+                }
+            }
+            Color cur = bands[bandIdx];
+            Color next = bands[Math.min(bands.length - 1, bandIdx + 1)];
+            int distToSplit = splits[bandIdx + 1] - y;
+
+            for (int x = 0; x < w; x++) {
+                boolean dither = false;
+                if (bandIdx < bands.length - 1) {
+                    if (distToSplit <= 2) {
+                        dither = ((x + y) % 2 == 0);
+                    } else if (distToSplit <= 4) {
+                        dither = ((x % 2 == 0) && (y % 2 == 0));
+                    } else if (distToSplit <= 6) {
+                        dither = (((x + (y * 2)) % 4) == 0);
+                    }
+                }
+                pm.setColor(dither ? next : cur);
+                pm.drawPixel(x, y);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildMapHighCloudsSprite() {
+        // 256x80 transparent layer of Sonic 3-style flat-bottomed high-altitude pixel clouds
+        int w = 256, h = 80;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+
+        // Varied high, mid, and distant tiny flat-bottomed clouds (stays clear of top HUD bar)
+        drawFlatCloud(pm, 28,  26, 22, 8);
+        drawFlatCloud(pm, 118, 18, 36, 13);
+        drawFlatCloud(pm, 212, 30, 26, 9);
+        drawFlatCloud(pm, 72,  48, 30, 11);
+        drawFlatCloud(pm, 174, 54, 42, 14);
+        drawFlatCloud(pm, 14,  62, 18, 6);
+        drawFlatCloud(pm, 238, 66, 20, 6);
+        return pm;
+    }
+
+    private static void drawFlatCloud(Pixmap pm, int cx, int baseY, int halfW, int peakH) {
+        Color white = Color.valueOf("FFFFFF");
+        Color pale  = Color.valueOf("D8F6FF");
+        Color shade = Color.valueOf("98D6FF");
+
+        // Flat stepped base + sculpted pixel puffs (pure Sonic 3 style, no harsh black outline)
+        int x0 = Math.max(0, cx - halfW);
+        int x1 = Math.min(pm.getWidth() - 1, cx + halfW);
+
+        // Soft cyan-blue underside strip
+        pm.setColor(shade);
+        pm.fillRectangle(x0 + 2, baseY - 2, Math.max(2, (x1 - x0) - 3), 2);
+        pm.fillRectangle(x0, baseY - 1, Math.max(2, x1 - x0 + 1), 1);
+
+        // Layered cloud domes
+        int[][] puffs = {
+                { cx - (int) (halfW * 0.48f), baseY - (int) (peakH * 0.35f), Math.max(3, (int) (peakH * 0.45f)) },
+                { cx + (int) (halfW * 0.45f), baseY - (int) (peakH * 0.32f), Math.max(3, (int) (peakH * 0.42f)) },
+                { cx - (int) (halfW * 0.16f), baseY - (int) (peakH * 0.58f), Math.max(4, (int) (peakH * 0.56f)) },
+                { cx + (int) (halfW * 0.14f), baseY - (int) (peakH * 0.52f), Math.max(4, (int) (peakH * 0.52f)) },
+                { cx,                         baseY - (int) (peakH * 0.68f), Math.max(4, (int) (peakH * 0.58f)) }
+        };
+
+        pm.setColor(pale);
+        for (int[] p : puffs) {
+            pm.fillCircle(p[0], p[1] + 1, p[2]);
+        }
+        pm.fillRectangle(x0 + 3, baseY - 4, Math.max(2, (x1 - x0) - 5), 2);
+
+        pm.setColor(white);
+        for (int[] p : puffs) {
+            pm.fillCircle(p[0], p[1] - 1, Math.max(2, p[2] - 1));
+        }
+
+        // Cleanly slice flat bottom underneath baseY so puffs never hang below the cloud floor
+        pm.setBlending(Pixmap.Blending.None);
+        pm.setColor(0, 0, 0, 0);
+        pm.fillRectangle(0, baseY, pm.getWidth(), Math.max(0, Math.min(pm.getHeight() - baseY, peakH + 4)));
+        pm.setBlending(Pixmap.Blending.SourceOver);
+    }
+
+    public static Pixmap buildSparkParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 Dismantler metallic spark frames
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color white  = Color.WHITE;
+        Color yellow = Color.valueOf("FFF066");
+        Color gold   = Color.valueOf("FFA801");
+        Color orange = Color.valueOf("E84118");
+
+        // Frame 0: Bright white-hot star burst
+        pm.setColor(gold);   pm.fillRectangle(7, 2, 2, 12); pm.fillRectangle(2, 7, 12, 2);
+        pm.setColor(yellow); pm.fillRectangle(5, 5, 6, 6);
+        pm.setColor(white);  pm.fillRectangle(6, 6, 4, 4); pm.fillRectangle(7, 4, 2, 8); pm.fillRectangle(4, 7, 8, 2);
+
+        // Frame 1: Diagonal golden X-spark
+        int f1 = 16;
+        pm.setColor(orange);
+        pm.drawLine(3, f1 + 3, 12, f1 + 12); pm.drawLine(12, f1 + 3, 3, f1 + 12);
+        pm.setColor(yellow);
+        pm.fillRectangle(5, f1 + 5, 6, 6);
+        pm.fillRectangle(4, f1 + 4, 2, 2); pm.fillRectangle(10, f1 + 4, 2, 2);
+        pm.fillRectangle(4, f1 + 10, 2, 2); pm.fillRectangle(10, f1 + 10, 2, 2);
+        pm.setColor(white); pm.fillRectangle(7, f1 + 7, 2, 2);
+
+        // Frame 2: Hot orange flying streak
+        int f2 = 32;
+        pm.setColor(orange); pm.fillRectangle(4, f2 + 6, 8, 4); pm.fillRectangle(6, f2 + 4, 4, 8);
+        pm.setColor(gold);   pm.fillRectangle(5, f2 + 6, 6, 4);
+        pm.setColor(yellow); pm.fillRectangle(6, f2 + 7, 4, 2);
+
+        // Frame 3: Fading ember dot
+        int f3 = 48;
+        pm.setColor(orange); pm.fillRectangle(6, f3 + 6, 4, 4);
+        pm.setColor(gold);   pm.fillRectangle(7, f3 + 7, 2, 2);
+        return pm;
+    }
+
+    public static Pixmap buildBurnParticlesSprite() {
+        // 16x64 vertical strip: 4 stacked 16x16 Incinerator fire & ash particle frames
+        Pixmap pm = new Pixmap(16, 64, Pixmap.Format.RGBA8888);
+        Color white  = Color.valueOf("FFF9C4");
+        Color yellow = Color.valueOf("FBC531");
+        Color orange = Color.valueOf("FF6B1A");
+        Color red    = Color.valueOf("C23616");
+        Color smoke  = Color.valueOf("485460");
+        Color ash    = Color.valueOf("2F3640");
+
+        // Frame 0: Bright flame tongue
+        pm.setColor(red);    pm.fillCircle(8, 9, 5); pm.fillRectangle(6, 3, 4, 5);
+        pm.setColor(orange); pm.fillCircle(8, 9, 4); pm.fillRectangle(7, 4, 2, 5);
+        pm.setColor(yellow); pm.fillCircle(8, 10, 3);
+        pm.setColor(white);  pm.fillRectangle(7, 9, 2, 2);
+
+        // Frame 1: Billowing orange fireball
+        int f1 = 16;
+        pm.setColor(red);    pm.fillCircle(8, f1 + 8, 6);
+        pm.setColor(orange); pm.fillCircle(8, f1 + 8, 4);
+        pm.setColor(yellow); pm.fillCircle(7, f1 + 8, 2);
+
+        // Frame 2: Cooling crimson ember
+        int f2 = 32;
+        pm.setColor(ash);    pm.fillCircle(8, f2 + 8, 5);
+        pm.setColor(red);    pm.fillCircle(8, f2 + 8, 3);
+        pm.setColor(orange); pm.fillRectangle(7, f2 + 7, 2, 2);
+
+        // Frame 3: Rising charcoal smoke/ash puff
+        int f3 = 48;
+        pm.setColor(ash);   pm.fillCircle(7, f3 + 8, 4); pm.fillCircle(10, f3 + 7, 3);
+        pm.setColor(smoke); pm.fillCircle(7, f3 + 7, 3); pm.fillRectangle(9, f3 + 6, 2, 2);
+        return pm;
+    }
+
+    public static Pixmap buildUiPanelFillSprite() {
+        // 24x24 9-patch (split 6,6,6,6) grayscale panel interior with stepped pixel corners & 3D bevel
+        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
+        pm.setColor(new Color(0.86f, 0.86f, 0.86f, 1f));
+        pm.fillRectangle(3, 1, 18, 22);
+        pm.fillRectangle(1, 3, 22, 18);
+        pm.fillRectangle(2, 2, 20, 20);
+        // Subtle top pixel highlight & bottom bevel shade
+        pm.setColor(Color.WHITE);
+        pm.fillRectangle(4, 2, 16, 2);
+        pm.setColor(new Color(0.68f, 0.68f, 0.68f, 1f));
+        pm.fillRectangle(4, 20, 16, 2);
+        return pm;
+    }
+
+    public static Pixmap buildUiPanelBorderSprite() {
+        // 24x24 9-patch (split 6,6,6,6) crisp hollow pixel border with stepped retro corners
+        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
+        Color dark = new Color(0.08f, 0.08f, 0.10f, 0.92f);
+        // Outer dark pixel contour
+        pm.setColor(dark);
+        pm.fillRectangle(3, 0, 18, 1); pm.fillRectangle(3, 23, 18, 1);
+        pm.fillRectangle(0, 3, 1, 18); pm.fillRectangle(23, 3, 1, 18);
+        pm.drawPixel(1, 2); pm.drawPixel(2, 1); pm.drawPixel(21, 1); pm.drawPixel(22, 2);
+        pm.drawPixel(1, 21); pm.drawPixel(2, 22); pm.drawPixel(21, 22); pm.drawPixel(22, 21);
+
+        // Tintable crisp 2px inner pixel frame
+        pm.setColor(Color.WHITE);
+        pm.fillRectangle(3, 1, 18, 2); pm.fillRectangle(3, 21, 18, 2);
+        pm.fillRectangle(1, 3, 2, 18); pm.fillRectangle(21, 3, 2, 18);
+        pm.drawPixel(2, 2); pm.drawPixel(21, 2); pm.drawPixel(2, 21); pm.drawPixel(21, 21);
+        return pm;
+    }
+
+    public static Pixmap buildUiHudPanelSprite() {
+        // 24x24 9-patch (split 6,6,6,6) riveted metallic industrial HUD plate
+        Pixmap pm = buildUiPanelFillSprite();
+        pm.setColor(new Color(0.55f, 0.55f, 0.58f, 1f));
+        pm.fillRectangle(4, 4, 2, 2); pm.fillRectangle(18, 4, 2, 2);
+        pm.fillRectangle(4, 18, 2, 2); pm.fillRectangle(18, 18, 2, 2);
+        pm.setColor(Color.WHITE);
+        pm.drawPixel(4, 4); pm.drawPixel(18, 4); pm.drawPixel(4, 18); pm.drawPixel(18, 18);
+        return pm;
+    }
+
+    public static Pixmap buildUiButtonSprite(boolean hovered) {
+        // 24x24 9-patch (split 6,6,6,6) chunky Minecraft Bedrock / 16-bit arcade button
+        Pixmap pm = new Pixmap(24, 24, Pixmap.Format.RGBA8888);
+        Color out = new Color(0.08f, 0.10f, 0.12f, 1f);
+        Color hi  = hovered ? Color.WHITE : new Color(0.98f, 0.98f, 0.98f, 1f);
+        Color mid = hovered ? new Color(0.95f, 0.95f, 0.95f, 1f) : new Color(0.82f, 0.82f, 0.82f, 1f);
+        Color sh  = hovered ? new Color(0.72f, 0.72f, 0.72f, 1f) : new Color(0.54f, 0.54f, 0.54f, 1f);
+
+        // Stepped pixel outline
+        pm.setColor(out);
+        pm.fillRectangle(2, 0, 20, 24);
+        pm.fillRectangle(0, 2, 24, 20);
+        pm.fillRectangle(1, 1, 22, 22);
+
+        // Button face
+        pm.setColor(mid);
+        pm.fillRectangle(2, 2, 20, 18);
+
+        // Crisp top-left bevel highlight
+        pm.setColor(hi);
+        pm.fillRectangle(2, 2, 20, 2);
+        pm.fillRectangle(2, 2, 2, 17);
+
+        // Chunky 3D bottom press lip (slightly shallower when hovered)
+        pm.setColor(sh);
+        pm.fillRectangle(2, hovered ? 19 : 18, 20, hovered ? 3 : 4);
+        pm.fillRectangle(20, 3, 2, 18);
+        return pm;
+    }
+
+    public static Pixmap buildUiBarFrameSprite() {
+        // 18x12 9-patch (split 4,4,3,3) recessed pixel progress/health bar slot
+        Pixmap pm = new Pixmap(18, 12, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.valueOf("101418")); pm.fill();
+        pm.setColor(Color.valueOf("576574")); pm.drawRectangle(1, 1, 16, 10);
+        pm.setColor(Color.valueOf("1B2229")); pm.fillRectangle(2, 2, 14, 8);
+        pm.setColor(Color.valueOf("12171C")); pm.fillRectangle(2, 2, 14, 2);
+        return pm;
+    }
+
+    public static Pixmap buildUiBarFillSprite() {
+        // 12x8 9-patch (split 2,2,2,2) glossy white-tintable pixel bar fill
+        Pixmap pm = new Pixmap(12, 8, Pixmap.Format.RGBA8888);
+        pm.setColor(new Color(0.86f, 0.86f, 0.86f, 1f)); pm.fill();
+        pm.setColor(Color.WHITE); pm.fillRectangle(0, 0, 12, 2);
+        pm.setColor(new Color(0.62f, 0.62f, 0.62f, 1f)); pm.fillRectangle(0, 6, 12, 2);
+        return pm;
+    }
+
+    public static Pixmap buildGameLogoSprite() {
+        // 256x92 chunky 16-bit industrial arcade game logo (transparent BG, readable on light & dark screens!)
+        int w = 256, h = 92;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out = Color.valueOf("14181F");
+
+        // Backing industrial steel emblem plate with hazard corner stripes
+        pm.setColor(out);
+        pm.fillRectangle(12, 8, 232, 76);
+        pm.fillRectangle(8, 12, 240, 68);
+        pm.setColor(Color.valueOf("1D2B3E"));
+        pm.fillRectangle(14, 10, 228, 72);
+        pm.fillRectangle(10, 14, 236, 64);
+        // Inner golden steel trim
+        pm.setColor(Color.valueOf("F2B818"));
+        pm.drawRectangle(14, 12, 228, 68);
+        pm.setColor(Color.valueOf("2C425E"));
+        pm.fillRectangle(16, 14, 224, 34);
+        // Corner rivets
+        for (int[] rv : new int[][]{{18,16},{234,16},{18,72},{234,72}}) {
+            pm.setColor(out); pm.fillRectangle(rv[0], rv[1], 4, 4);
+            pm.setColor(Color.valueOf("9BB3C7")); pm.fillRectangle(rv[0], rv[1], 2, 2);
+        }
+        // Subtle hazard flank bars beside "SHIFT"
+        for (int i = 0; i < 4; i++) {
+            Color c = (i % 2 == 0) ? Color.valueOf("F5C21B") : Color.valueOf("181C20");
+            pm.setColor(c);
+            pm.fillRectangle(22 + i * 8, 57, 7, 10);
+            pm.fillRectangle(202 + i * 8, 57, 7, 10);
+        }
+
+        // Stamp "SCRAPYARD" (gold metallic bevel, 3x pixel scale)
+        drawLogoWord(pm, "SCRAPYARD", 20, 3,
+                Color.valueOf("FFF6B0"), Color.valueOf("FBC531"), Color.valueOf("E67E22"),
+                Color.valueOf("7A3408"), out);
+
+        // Stamp "SHIFT" (crisp white-cyan chrome bevel, 3x pixel scale)
+        drawLogoWord(pm, "SHIFT", 50, 3,
+                Color.WHITE, Color.valueOf("DFF9FB"), Color.valueOf("4AC0FF"),
+                Color.valueOf("154673"), out);
+        return pm;
+    }
+
+    private static void drawLogoWord(Pixmap pm, String text, int topY, int scale,
+                                     Color topCol, Color midCol, Color botCol, Color depthCol, Color outCol) {
+        int totalW = 0;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            totalW += (g[0].length() + 1) * scale;
+        }
+        totalW -= scale;
+        int startX = (pm.getWidth() - totalW) / 2;
+
+        // Pass 1: Heavy pixel outline + 3D extrusion shadow
+        int cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        int px = cx + c * scale;
+                        int py = topY + r * scale;
+                        pm.setColor(outCol);
+                        pm.fillRectangle(px - 2, py - 2, scale + 4, scale + 7);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+        // Pass 2: 3D metallic drop depth
+        cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.setColor(depthCol);
+                        pm.fillRectangle(cx + c * scale, topY + r * scale + 3, scale, scale);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+        // Pass 3: 3-band beveled metallic face
+        cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                Color col = (r <= 1) ? topCol : (r <= 4 ? midCol : botCol);
+                pm.setColor(col);
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.fillRectangle(cx + c * scale, topY + r * scale, scale, scale);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+    }
+
+    public static BitmapFont loadOrCreatePixelFont(String relativeBase) {
+        FileHandle fntFile = Gdx.files.local("src/assets/" + relativeBase + ".fnt");
+        FileHandle pngFile = Gdx.files.local("src/assets/" + relativeBase + ".png");
+        if (!fntFile.exists() || !pngFile.exists()) {
+            FileHandle altFnt = Gdx.files.local("assets/" + relativeBase + ".fnt");
+            FileHandle altPng = Gdx.files.local("assets/" + relativeBase + ".png");
+            if (altFnt.exists() && altPng.exists()) {
+                fntFile = altFnt;
+            } else {
+                fntFile.parent().mkdirs();
+                generateBedrockPixelFontFiles(fntFile, pngFile);
+            }
+        }
+        BitmapFont font = new BitmapFont(fntFile);
+        font.getRegion().getTexture().setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        font.setUseIntegerPositions(true);
+        return font;
+    }
+
+    private static void generateBedrockPixelFontFiles(FileHandle fntFile, FileHandle pngFile) {
+        int atlasW = 256, atlasH = 128, cell = 16;
+        Pixmap pm = new Pixmap(atlasW, atlasH, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.WHITE);
+
+        int[] codepoints = new int[96];
+        for (int i = 0; i < 95; i++) codepoints[i] = 32 + i;
+        codepoints[95] = 8212; // Em-dash fallback
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("info face=\"ScrapyardBedrock\" size=12 bold=0 italic=0 charset=\"\" unicode=1 stretchH=100 smooth=0 aa=1 padding=0,0,0,0 spacing=1,1 outline=0\n");
+        sb.append("common lineHeight=13 base=9 scaleW=").append(atlasW).append(" scaleH=").append(atlasH).append(" pages=1 packed=0\n");
+        sb.append("page id=0 file=\"").append(pngFile.name()).append("\"\n");
+        sb.append("chars count=").append(codepoints.length).append("\n");
+
+        for (int idx = 0; idx < codepoints.length; idx++) {
+            int cp = codepoints[idx];
+            if (cp == 32) {
+                sb.append("char id=32 x=0 y=0 width=0 height=0 xoffset=0 yoffset=0 xadvance=4 page=0 chnl=15\n");
+                continue;
+            }
+            String[] g = getBedrockGlyph((char) cp);
+            int col = idx % (atlasW / cell);
+            int row = idx / (atlasW / cell);
+            int ax = col * cell + 1;
+            int ay = row * cell + 1;
+
+            int minR = g.length, maxR = -1, maxW = 0;
+            for (int r = 0; r < g.length; r++) {
+                maxW = Math.max(maxW, g[r].length());
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        if (r < minR) minR = r;
+                        if (r > maxR) maxR = r;
+                    }
+                }
+            }
+            if (maxR < minR) {
+                sb.append("char id=").append(cp).append(" x=0 y=0 width=0 height=0 xoffset=0 yoffset=0 xadvance=4 page=0 chnl=15\n");
+                continue;
+            }
+            int gh = (maxR - minR) + 1;
+            for (int r = minR; r <= maxR; r++) {
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.drawPixel(ax + c, ay + (r - minR));
+                    }
+                }
+            }
+            int yOff = 1 + minR;
+            int xAdv = maxW + 1;
+            sb.append("char id=").append(cp)
+                    .append(" x=").append(ax).append(" y=").append(ay)
+                    .append(" width=").append(maxW).append(" height=").append(gh)
+                    .append(" xoffset=0 yoffset=").append(yOff)
+                    .append(" xadvance=").append(xAdv).append(" page=0 chnl=15\n");
+        }
+
+        PixmapIO.writePNG(pngFile, pm);
+        pm.dispose();
+        fntFile.writeString(sb.toString(), false, "UTF-8");
+    }
+
+    private static String[] getBedrockGlyph(char ch) {
+        return switch (ch) {
+            case 'A' -> new String[]{ ".####.","##..##","##..##","##..##","######","##..##","##..##","##..##" };
+            case 'B' -> new String[]{ "#####.","##..##","##..##","#####.","##..##","##..##","##..##","#####." };
+            case 'C' -> new String[]{ ".####.","##..##","##....","##....","##....","##....","##..##",".####." };
+            case 'D' -> new String[]{ "####..","##.##.","##..##","##..##","##..##","##..##","##.##.","####.." };
+            case 'E' -> new String[]{ "######","##....","##....","#####.","##....","##....","##....","######" };
+            case 'F' -> new String[]{ "######","##....","##....","#####.","##....","##....","##....","##...." };
+            case 'G' -> new String[]{ ".####.","##..##","##....","##....","##.###","##..##","##..##",".####." };
+            case 'H' -> new String[]{ "##..##","##..##","##..##","######","##..##","##..##","##..##","##..##" };
+            case 'I' -> new String[]{ "####",".++.",".##.",".##.",".##.",".##.",".##.","####" };
+            case 'J' -> new String[]{ "..####","....##","....##","....##","....##","##..##","##..##",".####." };
+            case 'K' -> new String[]{ "##..##","##..##","##.##.","####..","##.##.","##..##","##..##","##..##" };
+            case 'L' -> new String[]{ "##....","##....","##....","##....","##....","##....","##....","######" };
+            case 'M' -> new String[]{ "##...##","###.###","#######","##.#.##","##...##","##...##","##...##","##...##" };
+            case 'N' -> new String[]{ "##..##","###.##","######","######","##.###","##..##","##..##","##..##" };
+            case 'O' -> new String[]{ ".####.","##..##","##..##","##..##","##..##","##..##","##..##",".####." };
+            case 'P' -> new String[]{ "#####.","##..##","##..##","##..##","#####.","##....","##....","##...." };
+            case 'Q' -> new String[]{ ".####.","##..##","##..##","##..##","##..##","##.###",".####.","....##" };
+            case 'R' -> new String[]{ "#####.","##..##","##..##","##..##","#####.","##.##.","##..##","##..##" };
+            case 'S' -> new String[]{ ".#####","##....","##....",".####.","....##","....##","##..##",".####." };
+            case 'T' -> new String[]{ "######","..##..","..##..","..##..","..##..","..##..","..##..","..##.." };
+            case 'U' -> new String[]{ "##..##","##..##","##..##","##..##","##..##","##..##","##..##",".####." };
+            case 'V' -> new String[]{ "##..##","##..##","##..##","##..##","##..##",".####.","..##..","..##.." };
+            case 'W' -> new String[]{ "##...##","##...##","##...##","##.#.##","#######","###.###","##...##","##...##" };
+            case 'X' -> new String[]{ "##..##","##..##",".####.","..##..",".####.","##..##","##..##","##..##" };
+            case 'Y' -> new String[]{ "##..##","##..##","##..##",".####.","..##..","..##..","..##..","..##.." };
+            case 'Z' -> new String[]{ "######","....##","...##.","..##..",".##...","##....","##....","######" };
+
+            case 'a' -> new String[]{ "......","......",".####.","....##",".#####","##..##","##..##",".#####" };
+            case 'b' -> new String[]{ "##....","##....","#####.","##..##","##..##","##..##","##..##","#####." };
+            case 'c' -> new String[]{ "......","......",".####.","##..##","##....","##....","##..##",".####." };
+            case 'd' -> new String[]{ "....##","....##",".#####","##..##","##..##","##..##","##..##",".#####" };
+            case 'e' -> new String[]{ "......","......",".####.","##..##","######","##....","##..##",".####." };
+            case 'f' -> new String[]{ "..###.",".##...","#####.",".##...",".##...",".##...",".##...",".##..." };
+            case 'g' -> new String[]{ "......","......",".#####","##..##","##..##","##..##",".#####","....##","##..##",".####." };
+            case 'h' -> new String[]{ "##....","##....","#####.","##..##","##..##","##..##","##..##","##..##" };
+            case 'i' -> new String[]{ "##","..","##","##","##","##","##","##" };
+            case 'j' -> new String[]{ "..##","....","..##","..##","..##","..##","..##","..##","####",".###" };
+            case 'k' -> new String[]{ "##...","##...","##.##","####.","###..","####.","##.##","##.##" };
+            case 'l' -> new String[]{ "##","##","##","##","##","##","##","##" };
+            case 'm' -> new String[]{ ".......",".......","###.##.","#######","##.#.##","##.#.##","##.#.##","##...##" };
+            case 'n' -> new String[]{ "......","......","#####.","##..##","##..##","##..##","##..##","##..##" };
+            case 'o' -> new String[]{ "......","......",".####.","##..##","##..##","##..##","##..##",".####." };
+            case 'p' -> new String[]{ "......","......","#####.","##..##","##..##","##..##","#####.","##....","##....","##...." };
+            case 'q' -> new String[]{ "......","......",".#####","##..##","##..##","##..##",".#####","....##","....##","....##" };
+            case 'r' -> new String[]{ ".....",".....","##.##","###..","##...","##...","##...","##..." };
+            case 's' -> new String[]{ "......","......",".#####","##....",".####.","....##","....##","#####." };
+            case 't' -> new String[]{ ".##..",".##..","#####",".##..",".##..",".##..",".##..","..###" };
+            case 'u' -> new String[]{ "......","......","##..##","##..##","##..##","##..##","##..##",".#####" };
+            case 'v' -> new String[]{ "......","......","##..##","##..##","##..##",".####.","..##..","..##.." };
+            case 'w' -> new String[]{ ".......",".......","##...##","##...##","##.#.##","##.#.##","#######",".#####." };
+            case 'x' -> new String[]{ "......","......","##..##",".####.","..##..",".####.","##..##","##..##" };
+            case 'y' -> new String[]{ "......","......","##..##","##..##","##..##","##..##",".#####","....##","##..##",".####." };
+            case 'z' -> new String[]{ "......","......","######","...##.","..##..",".##...","##....","######" };
+
+            case '0' -> new String[]{ ".####.","##..##","##..##","##.###","###.##","##..##","##..##",".####." };
+            case '1' -> new String[]{ "..##..",".###..","..##..","..##..","..##..","..##..","..##..","######" };
+            case '2' -> new String[]{ ".####.","##..##","....##","...##.","..##..",".##...","##....","######" };
+            case '3' -> new String[]{ ".####.","##..##","....##","..###.","....##","....##","##..##",".####." };
+            case '4' -> new String[]{ "...##.","..###.",".####.","##.##.","######","...##.","...##.","...##." };
+            case '5' -> new String[]{ "######","##....","#####.","....##","....##","....##","##..##",".####." };
+            case '6' -> new String[]{ ".####.","##....","##....","#####.","##..##","##..##","##..##",".####." };
+            case '7' -> new String[]{ "######","....##","...##.","..##..","..##..","..##..","..##..","..##.." };
+            case '8' -> new String[]{ ".####.","##..##","##..##",".####.","##..##","##..##","##..##",".####." };
+            case '9' -> new String[]{ ".####.","##..##","##..##",".#####","....##","....##","##..##",".####." };
+
+            case '!' -> new String[]{ "##","##","##","##","##","..","##","##" };
+            case '?' -> new String[]{ ".####.","##..##","....##","..###.","..##..","......","..##..","..##.." };
+            case '.' -> new String[]{ "..","..","..","..","..","..","##","##" };
+            case ',' -> new String[]{ "..","..","..","..","..","..","##","##","#." };
+            case ':' -> new String[]{ "..","..","##","##","..","##","##",".." };
+            case ';' -> new String[]{ "..","..","##","##","..","##","##","#." };
+            case '-' -> new String[]{ ".....",".....",".....","#####","#####",".....",".....","....." };
+            case '\u2014' -> new String[]{ "........","........","........","########","########","........","........","........" };
+            case '_' -> new String[]{ "......","......","......","......","......","......","......","######" };
+            case '+' -> new String[]{ ".....",".....","..#..","..#..","#####","..#..","..#..","....." };
+            case '=' -> new String[]{ ".....",".....","#####",".....",".....","#####",".....","....." };
+            case '/' -> new String[]{ "....##","...##.","...##.","..##..",".##...",".##...","##....","##...." };
+            case '\\'-> new String[]{ "##....","##....",".##...",".##...","..##..","...##.","...##.","....##" };
+            case '|' -> new String[]{ "##","##","##","##","##","##","##","##" };
+            case '$' -> new String[]{ "..##..",".#####","##.##.",".####.","..##.#","#####.","..##..","..##.." };
+            case '%' -> new String[]{ "##..##","##.##.","..##..",".##...",".##.##","##..##","......","......" };
+            case '&' -> new String[]{ ".###..","##.##.",".###..","####.#","##.##.","##..##",".####." };
+            case '(' -> new String[]{ "..##",".##.","##..","##..","##..","##..",".##.","..##" };
+            case ')' -> new String[]{ "##..",".##.","..##","..##","..##","..##",".##.","##.." };
+            case '[' -> new String[]{ "####","##..","##..","##..","##..","##..","##..","####" };
+            case ']' -> new String[]{ "####","..##","..##","..##","..##","..##","..##","####" };
+            case '<' -> new String[]{ "...##","..##.",".##..","##...",".##..","..##.","...##","....." };
+            case '>' -> new String[]{ "##...",".##..","..##.","...##","..##.",".##..","##...","....." };
+            case '\''-> new String[]{ "##","##","##","..","..","..","..",".." };
+            case '"' -> new String[]{ "##.##","##.##","##.##",".....",".....",".....",".....","....." };
+            case '#' -> new String[]{ ".#.#.","#####",".#.#.",".#.#.","#####",".#.#.",".....","....." };
+            case '*' -> new String[]{ ".....","##.##",".###.","#####",".###.","##.##",".....","....." };
+            case '@' -> new String[]{ ".####.","##..##","##.###","##.#.#","##.###","##....",".####.","......" };
+            case '^' -> new String[]{ "..##..",".####.","##..##","......","......","......","......","......" };
+            case '~' -> new String[]{ "......","......",".###.#","##.###","......","......","......","......" };
+            default  -> new String[]{ "#####","#...#","#...#","#...#","#...#","#...#","#####","....." };
+        };
     }
 
     public static Pixmap buildAppIcon() {

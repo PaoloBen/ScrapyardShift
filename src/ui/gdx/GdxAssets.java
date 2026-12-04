@@ -8,6 +8,10 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+
+import com.badlogic.gdx.graphics.g2d.NinePatch;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -25,6 +29,50 @@ public class GdxAssets {
     public final Texture botTexture;
     public final Texture incineratorTexture;
     public final Texture forkliftTexture;
+    public final Texture currencyIconTexture;
+    public final Texture beltHorizontalTexture;
+    public final Texture beltVerticalTexture;
+    public final Texture ventPipeTexture;
+    public final Texture intakePipeTexture;
+    public final Texture intakeNozzleTexture;
+
+    public final Texture coinAnimTexture;
+    public final TextureRegion[] coinAnimFrames;
+
+    public final Texture sparkParticlesTexture;
+    public final TextureRegion[] sparkFrames;
+    public final Texture burnParticlesTexture;
+    public final TextureRegion[] burnFrames;
+
+    public final Texture gameLogoTexture;
+    public final Texture uiPanelFillTexture;
+    public final Texture uiPanelBorderTexture;
+    public final Texture uiHudPanelTexture;
+    public final Texture uiButtonNormalTexture;
+    public final Texture uiButtonHoverTexture;
+    public final Texture uiBarFrameTexture;
+    public final Texture uiBarFillTexture;
+
+    public final NinePatch uiPanelPatch;
+    public final NinePatch uiPanelBorderPatch;
+    public final NinePatch uiHudPanelPatch;
+    public final NinePatch uiButtonNormalPatch;
+    public final NinePatch uiButtonHoverPatch;
+    public final NinePatch uiBarFramePatch;
+    public final NinePatch uiBarFillPatch;
+
+    public final Texture shutterDoorTexture;
+    public final Texture mapSkyBackdropTexture;
+    public final Texture mapHighCloudsTexture;
+    public final Texture mapOceanTexture;
+    public final Texture mapBoatDockTexture;
+    public final Texture mapPathBrushTexture;
+    public final Texture mapHorizonCloudTexture;
+    public final Texture mapFloatCloudTexture;
+    public final Texture[] mapIslands = new Texture[5];
+    public final Texture[] mapLandmarks = new Texture[5];
+    public final Texture[] mapBiomeProps = new Texture[5];
+    public final Texture[] mapBiomeFacilities = new Texture[5];
     public Texture customPlayerSheet;
 
     private final Map<String, Texture> itemSprites = new HashMap<>();
@@ -54,6 +102,9 @@ public class GdxAssets {
     public Sound sfxIntroJump;
     public Sound sfxIntroChime;
 
+    public Sound sfxCoin;
+    public Sound sfxCoinBounce;
+
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
     private boolean captureNextPcmAnalysis = false;
@@ -72,13 +123,13 @@ public class GdxAssets {
     }
 
     public GdxAssets() {
-        fontSmall = new BitmapFont();
+        fontSmall = PixelArtGenerator.loadOrCreatePixelFont("ui/pixel_font");
         fontSmall.getData().setScale(1.0f);
 
-        fontMedium = new BitmapFont();
+        fontMedium = PixelArtGenerator.loadOrCreatePixelFont("ui/pixel_font");
         fontMedium.getData().setScale(1.35f);
 
-        fontLarge = new BitmapFont();
+        fontLarge = PixelArtGenerator.loadOrCreatePixelFont("ui/pixel_font");
         fontLarge.getData().setScale(2.0f);
 
         whitePixel = createSolidTexture(1, 1, Color.WHITE);
@@ -89,6 +140,84 @@ public class GdxAssets {
         botTexture = PixelArtGenerator.loadOrCreate("player/cleaner_bot.png", this::createBotPixmap);
         incineratorTexture = PixelArtGenerator.loadOrCreate("stations/incinerator_v2.png", PixelArtGenerator::buildIncineratorSprite);
         forkliftTexture = PixelArtGenerator.loadOrCreate("stations/forklift_vehicle_v2.png", PixelArtGenerator::buildForkliftSprite);
+        currencyIconTexture = PixelArtGenerator.loadOrCreate("ui/currency_icon.png", PixelArtGenerator::buildCurrencyIcon);
+        beltHorizontalTexture = PixelArtGenerator.loadOrCreate("stations/belt_horizontal.png", PixelArtGenerator::buildBeltHorizontalSprite);
+        beltVerticalTexture = PixelArtGenerator.loadOrCreate("stations/belt_vertical.png", PixelArtGenerator::buildBeltVerticalSprite);
+        ventPipeTexture = PixelArtGenerator.loadOrCreate("stations/vent_pipe.png", PixelArtGenerator::buildVentPipeSprite);
+        intakePipeTexture = PixelArtGenerator.loadOrCreate("stations/intake_pipe.png", PixelArtGenerator::buildIntakePipeSprite);
+        intakeNozzleTexture = PixelArtGenerator.loadOrCreate("stations/intake_nozzle.png", PixelArtGenerator::buildIntakeNozzleSprite);
+
+        coinAnimTexture = PixelArtGenerator.loadOrCreate("ui/coin_anim.png", PixelArtGenerator::buildCoinAnimSprite);
+        int coinCount = (coinAnimTexture.getHeight() >= coinAnimTexture.getWidth() * 2
+                && coinAnimTexture.getHeight() % coinAnimTexture.getWidth() == 0)
+                ? (coinAnimTexture.getHeight() / coinAnimTexture.getWidth())
+                : 7;
+        int coinFrameH = Math.max(1, coinAnimTexture.getHeight() / coinCount);
+        coinAnimFrames = new TextureRegion[coinCount];
+        for (int i = 0; i < coinCount; i++) {
+            coinAnimFrames[i] = new TextureRegion(coinAnimTexture, 0, i * coinFrameH, coinAnimTexture.getWidth(), coinFrameH);
+        }
+
+        sparkParticlesTexture = PixelArtGenerator.loadOrCreate("fx/spark_particles.png", PixelArtGenerator::buildSparkParticlesSprite);
+        sparkFrames = sliceVerticalStrip(sparkParticlesTexture, 4);
+        burnParticlesTexture = PixelArtGenerator.loadOrCreate("fx/burn_particles.png", PixelArtGenerator::buildBurnParticlesSprite);
+        burnFrames = sliceVerticalStrip(burnParticlesTexture, 4);
+
+        gameLogoTexture = PixelArtGenerator.loadOrCreate("ui/game_logo.png", PixelArtGenerator::buildGameLogoSprite);
+        uiPanelFillTexture = PixelArtGenerator.loadOrCreate("ui/panel_frame.png", PixelArtGenerator::buildUiPanelFillSprite);
+        uiPanelBorderTexture = PixelArtGenerator.loadOrCreate("ui/panel_border.png", PixelArtGenerator::buildUiPanelBorderSprite);
+        uiHudPanelTexture = PixelArtGenerator.loadOrCreate("ui/hud_panel.png", PixelArtGenerator::buildUiHudPanelSprite);
+        uiButtonNormalTexture = PixelArtGenerator.loadOrCreate("ui/button_normal.png", () -> PixelArtGenerator.buildUiButtonSprite(false));
+        uiButtonHoverTexture = PixelArtGenerator.loadOrCreate("ui/button_hover.png", () -> PixelArtGenerator.buildUiButtonSprite(true));
+        uiBarFrameTexture = PixelArtGenerator.loadOrCreate("ui/bar_frame.png", PixelArtGenerator::buildUiBarFrameSprite);
+        uiBarFillTexture = PixelArtGenerator.loadOrCreate("ui/bar_fill.png", PixelArtGenerator::buildUiBarFillSprite);
+
+        uiPanelPatch = makeNinePatch(uiPanelFillTexture, 6, 6);
+        uiPanelBorderPatch = makeNinePatch(uiPanelBorderTexture, 6, 6);
+        uiHudPanelPatch = makeNinePatch(uiHudPanelTexture, 6, 6);
+        uiButtonNormalPatch = makeNinePatch(uiButtonNormalTexture, 6, 6);
+        uiButtonHoverPatch = makeNinePatch(uiButtonHoverTexture, 6, 6);
+        uiBarFramePatch = makeNinePatch(uiBarFrameTexture, 4, 3);
+        uiBarFillPatch = makeNinePatch(uiBarFillTexture, 2, 2);
+
+        beltHorizontalTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        beltVerticalTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
+        ventPipeTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
+        intakePipeTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
+
+        shutterDoorTexture = PixelArtGenerator.loadOrCreate("ui/shutter_door.png", PixelArtGenerator::buildShutterDoorSprite);
+        shutterDoorTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        mapSkyBackdropTexture = PixelArtGenerator.loadOrCreate("map/sky_backdrop.png", PixelArtGenerator::buildMapSkyBackdropSprite);
+        mapSkyBackdropTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        mapHighCloudsTexture = PixelArtGenerator.loadOrCreate("map/sky_clouds_high.png", PixelArtGenerator::buildMapHighCloudsSprite);
+        mapHighCloudsTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        mapOceanTexture = PixelArtGenerator.loadOrCreate("map/ocean_anim.png", PixelArtGenerator::buildMapOceanAnimSprite);
+        mapOceanTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        mapBoatDockTexture = PixelArtGenerator.loadOrCreate("map/boat_dock.png", PixelArtGenerator::buildMapBoatDockSprite);
+        mapPathBrushTexture = PixelArtGenerator.loadOrCreate("map/path_brush.png", PixelArtGenerator::buildMapPathBrush);
+        mapHorizonCloudTexture = PixelArtGenerator.loadOrCreate("map/cloud_horizon.png", PixelArtGenerator::buildMapHorizonCloudSprite);
+        mapFloatCloudTexture = PixelArtGenerator.loadOrCreate("map/cloud_float.png", PixelArtGenerator::buildMapFloatCloudSprite);
+
+        String[] biomeKeys = { "coastal", "industrial", "harbor", "mountain", "core" };
+        for (int b = 0; b < 5; b++) {
+            final int biomeIdx = b;
+            mapIslands[b] = PixelArtGenerator.loadOrCreate(
+                    "map/island_" + b + "_" + biomeKeys[b] + ".png",
+                    () -> PixelArtGenerator.buildMapIslandSprite(biomeIdx)
+            );
+            mapLandmarks[b] = PixelArtGenerator.loadOrCreate(
+                    "map/landmark_" + b + "_" + biomeKeys[b] + ".png",
+                    () -> PixelArtGenerator.buildMapLandmarkSprite(biomeIdx)
+            );
+            mapBiomeProps[b] = PixelArtGenerator.loadOrCreate(
+                    "map/prop_" + b + "_" + biomeKeys[b] + ".png",
+                    () -> PixelArtGenerator.buildMapPropSprite(biomeIdx)
+            );
+            mapBiomeFacilities[b] = PixelArtGenerator.loadOrCreate(
+                    "map/facility_" + b + "_" + biomeKeys[b] + ".png",
+                    () -> PixelArtGenerator.buildMapFacilitySprite(biomeIdx)
+            );
+        }
 
         for (model.station.StationType st : model.station.StationType.values()) {
             stationSprites.put(st, PixelArtGenerator.loadOrCreate(
@@ -171,6 +300,24 @@ public class GdxAssets {
             captureNextPcmAnalysis = false;
             return null;
         }
+    }
+
+    private TextureRegion[] sliceVerticalStrip(Texture strip, int defaultCount) {
+        int count = (strip.getHeight() >= strip.getWidth() * 2 && strip.getHeight() % strip.getWidth() == 0)
+                ? (strip.getHeight() / strip.getWidth())
+                : defaultCount;
+        int fh = Math.max(1, strip.getHeight() / Math.max(1, count));
+        TextureRegion[] regions = new TextureRegion[count];
+        for (int i = 0; i < count; i++) {
+            regions[i] = new TextureRegion(strip, 0, i * fh, strip.getWidth(), fh);
+        }
+        return regions;
+    }
+
+    private NinePatch makeNinePatch(Texture tex, int splitX, int splitY) {
+        int sx = Math.min(splitX, Math.max(1, (tex.getWidth() - 1) / 2));
+        int sy = Math.min(splitY, Math.max(1, (tex.getHeight() - 1) / 2));
+        return new NinePatch(tex, sx, sx, sy, sy);
     }
 
     private Texture createSolidTexture(int w, int h, Color c) {
@@ -464,6 +611,9 @@ public class GdxAssets {
         sfxIntroJump       = loadCustomOrGenerate("sfx_intro_jump",       this::generateIntroJumpSound);
         sfxIntroChime      = loadCustomOrGenerate("sfx_intro_chime",      this::generateIntroChimeSound);
 
+        sfxCoin            = loadCustomOrGenerate("sfx_coin",             this::generateCoinSound);
+        sfxCoinBounce      = loadCustomOrGenerate("sfx_coin_bounce",      this::generateCoinBounceSound);
+
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
                 new int[]{523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784, 659, 587, 0},
@@ -710,6 +860,40 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateCoinSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.22f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double freq = (t < 0.055) ? 987.77 : 1318.51; // Crisp B5 -> E6 arcade coin ping
+            double env = (t < 0.055) ? Math.min(1.0, t * 80.0) : Math.pow(1.0 - (t - 0.055) / 0.165, 1.45);
+            double wave = (Math.sin(2.0 * Math.PI * freq * t) * 0.72
+                    + Math.sin(2.0 * Math.PI * (freq * 2.0) * t) * 0.28) * 12000.0 * env;
+            short val = (short) Math.max(-32000, Math.min(32000, wave));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateCoinBounceSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.055f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double p = (double) i / numSamples;
+            double env = Math.pow(1.0 - p, 2.2);
+            double clink = (Math.sin(2.0 * Math.PI * 2450.0 * t) * 0.6
+                    + Math.sin(2.0 * Math.PI * 3680.0 * t) * 0.4) * 9000.0 * env;
+            short val = (short) Math.max(-32000, Math.min(32000, clink));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -808,6 +992,40 @@ public class GdxAssets {
         botTexture.dispose();
         incineratorTexture.dispose();
         forkliftTexture.dispose();
+        currencyIconTexture.dispose();
+        beltHorizontalTexture.dispose();
+        beltVerticalTexture.dispose();
+        ventPipeTexture.dispose();
+        intakePipeTexture.dispose();
+        intakeNozzleTexture.dispose();
+
+        coinAnimTexture.dispose();
+
+        sparkParticlesTexture.dispose();
+        burnParticlesTexture.dispose();
+        gameLogoTexture.dispose();
+        uiPanelFillTexture.dispose();
+        uiPanelBorderTexture.dispose();
+        uiHudPanelTexture.dispose();
+        uiButtonNormalTexture.dispose();
+        uiButtonHoverTexture.dispose();
+        uiBarFrameTexture.dispose();
+        uiBarFillTexture.dispose();
+
+        shutterDoorTexture.dispose();
+        mapSkyBackdropTexture.dispose();
+        mapHighCloudsTexture.dispose();
+        mapOceanTexture.dispose();
+        mapBoatDockTexture.dispose();
+        mapPathBrushTexture.dispose();
+        mapHorizonCloudTexture.dispose();
+        mapFloatCloudTexture.dispose();
+        for (int b = 0; b < 5; b++) {
+            mapIslands[b].dispose();
+            mapLandmarks[b].dispose();
+            mapBiomeProps[b].dispose();
+            mapBiomeFacilities[b].dispose();
+        }
         if (customPlayerSheet != null) customPlayerSheet.dispose();
         itemSprites.values().forEach(Texture::dispose);
         stationSprites.values().forEach(Texture::dispose);
