@@ -22,6 +22,17 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
     private float angularVel = 0f;
     private boolean physicsActive = false;
     private int floorBounces = 0;
+    private int pickupCooldownTicks = 0;
+    private boolean clickThrowLock = false;
+    private double easeOffsetX = 0.0;
+    private double easeOffsetY = 0.0;
+    private double easeStartDist = 0.0;
+    private boolean smoothNextMove = false;
+    private double armedVisX = 0.0;
+    private double armedVisY = 0.0;
+    private double lastJumpFromX = 0.0;
+    private double lastJumpFromY = 0.0;
+    private boolean hasRecentJump = false;
     private int airTimer;
     private boolean playerThrown = false;
     private int spawnDropTimer = 16; // Drops from the overhead intake pipe onto the belt!
@@ -107,8 +118,96 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
     }
 
     public void setPosition(double newX, double newY) {
+        if (smoothNextMove) {
+            this.x = newX;
+            this.y = newY;
+            this.easeOffsetX = armedVisX - newX;
+            this.easeOffsetY = armedVisY - newY;
+            this.easeStartDist = Math.hypot(this.easeOffsetX, this.easeOffsetY);
+            this.smoothNextMove = false;
+            this.hasRecentJump = false;
+            return;
+        }
+        if (!physicsActive && Math.hypot(newX - this.x, newY - this.y) > 6.0) {
+            this.lastJumpFromX = getRenderX();
+            this.lastJumpFromY = getRenderY() - this.z - (this.spawnDropTimer * 2.2);
+            this.hasRecentJump = true;
+        }
         this.x = newX;
         this.y = newY;
+    }
+
+    public double getVisualY() {
+        return getRenderY() - this.z - (this.spawnDropTimer * 2.2);
+    }
+
+    public void armSmoothTransition() {
+        if (!smoothNextMove) {
+            this.armedVisX = getRenderX();
+            this.armedVisY = getVisualY();
+            this.smoothNextMove = true;
+        }
+    }
+
+    public void armSmoothTransitionFrom(double fromVisX, double fromVisY) {
+        this.armedVisX = fromVisX;
+        this.armedVisY = fromVisY;
+        this.smoothNextMove = true;
+        this.hasRecentJump = false;
+    }
+
+    public void startEaseFrom(double fromVisX, double fromVisY) {
+        this.easeOffsetX = fromVisX - this.x;
+        this.easeOffsetY = fromVisY - this.y;
+        this.easeStartDist = Math.hypot(this.easeOffsetX, this.easeOffsetY);
+        this.smoothNextMove = false;
+        this.hasRecentJump = false;
+    }
+
+    public void triggerEaseFromLastJump() {
+        if (hasRecentJump) {
+            this.easeOffsetX = this.lastJumpFromX - this.x;
+            this.easeOffsetY = this.lastJumpFromY - this.y;
+            this.easeStartDist = Math.hypot(this.easeOffsetX, this.easeOffsetY);
+            this.hasRecentJump = false;
+            this.smoothNextMove = false;
+        } else {
+            armSmoothTransition();
+        }
+    }
+
+    public void clearVisualEase() {
+        this.easeOffsetX = 0.0;
+        this.easeOffsetY = 0.0;
+        this.easeStartDist = 0.0;
+        this.smoothNextMove = false;
+        this.hasRecentJump = false;
+    }
+
+    public void updateVisualEase(float dt) {
+        this.hasRecentJump = false;
+        if (Math.abs(easeOffsetX) < 0.35 && Math.abs(easeOffsetY) < 0.35) {
+            easeOffsetX = 0.0;
+            easeOffsetY = 0.0;
+            easeStartDist = 0.0;
+            return;
+        }
+        double decay = Math.exp(-dt * 24.0); // Snappy ~0.13s ease-out
+        easeOffsetX *= decay;
+        easeOffsetY *= decay;
+    }
+
+    public double getRenderX() {
+        return this.x + this.easeOffsetX;
+    }
+
+    public double getRenderY() {
+        double lift = 0.0;
+        if (easeStartDist > 8.0) {
+            double rem = Math.min(1.0, Math.hypot(easeOffsetX, easeOffsetY) / easeStartDist);
+            lift = Math.sin((1.0 - rem) * Math.PI) * Math.min(8.0, easeStartDist * 0.12);
+        }
+        return this.y + this.easeOffsetY - lift;
     }
 
     public void launch(double vx, double vy) {
@@ -120,9 +219,12 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
         this.vz = 3.2 + chargeEst * 3.0;
         this.angularVel = (float) ((vx >= 0 ? -1.0 : 1.0) * (6.5 + spd * 0.85));
         this.floorBounces = 0;
+        this.pickupCooldownTicks = 0;
+        this.clickThrowLock = false; // Hold-throw has no extra pickup lock
         this.airTimer = 26;
         this.playerThrown = true;
         this.physicsActive = true;
+        clearVisualEase();
     }
 
     public void launchFlat(double vx, double vy) {
@@ -131,10 +233,13 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
         this.z = 5.0;
         this.vz = 0.0;
         this.angularVel = (float) ((vx >= 0 ? -1.0 : 1.0) * 5.0);
-        this.floorBounces = 3; // Low, straight quick-toss that settles cleanly along the short indicator
+        this.floorBounces = 3;
+        this.pickupCooldownTicks = 28; // ~0.47s cooldown AFTER landing so rapid clicks never re-grab
+        this.clickThrowLock = true;
         this.airTimer = 14;
         this.playerThrown = true;
         this.physicsActive = true;
+        clearVisualEase();
     }
 
     public void launchFromMachine(double vx, double vy) {
@@ -144,9 +249,12 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
         this.vz = 3.6;
         this.angularVel = (float) ((vx >= 0 ? -1.0 : 1.0) * 9.0);
         this.floorBounces = 0;
+        this.pickupCooldownTicks = 0;
+        this.clickThrowLock = false;
         this.airTimer = 12;
         this.playerThrown = false;
         this.physicsActive = true;
+        clearVisualEase();
     }
 
     public void stopProjectile() {
@@ -240,6 +348,24 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
             return !physicsActive;
         }
         return false;
+    }
+
+    public void tickPickupCooldown() {
+        if (clickThrowLock) {
+            if (z <= 0.0) {
+                if (pickupCooldownTicks > 0) pickupCooldownTicks--;
+                if (pickupCooldownTicks <= 0) clickThrowLock = false;
+            }
+        } else if (pickupCooldownTicks > 0) {
+            pickupCooldownTicks--;
+        }
+    }
+    public boolean canBePickedUp() {
+        return !(clickThrowLock && (z > 0.0 || pickupCooldownTicks > 0));
+    }
+    public void clearPickupCooldown() {
+        pickupCooldownTicks = 0;
+        clickThrowLock = false;
     }
 
     public boolean isPhysicsActive() { return physicsActive; }

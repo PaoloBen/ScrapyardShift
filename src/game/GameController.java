@@ -203,6 +203,22 @@ public class GameController {
         }
         updateForkliftAnimation();
 
+        Map<WasteItem, double[]> preBotPos = new IdentityHashMap<>();
+        for (WasteItem wi : beltItems)   preBotPos.put(wi, new double[]{ wi.getRenderX(), wi.getVisualY() });
+        for (WasteItem wi : thrownItems) preBotPos.put(wi, new double[]{ wi.getRenderX(), wi.getVisualY() });
+        for (WorkStation ws : stations) {
+            WasteItem si = ws.getStoredItem();
+            if (si != null) preBotPos.put(si, new double[]{ si.getRenderX(), si.getVisualY() });
+        }
+        WasteItem prevBotHeld = cleanerBot.getHeldItem();
+        if (prevBotHeld != null) {
+            preBotPos.put(prevBotHeld, new double[]{ prevBotHeld.getRenderX(), prevBotHeld.getVisualY() });
+        }
+        WasteItem[] prevStationItems = new WasteItem[stations.size()];
+        for (int i = 0; i < stations.size(); i++) {
+            prevStationItems[i] = stations.get(i).getStoredItem();
+        }
+
         boolean horizontalBelt = Math.abs(beltEndX - beltStartX) >= Math.abs(beltEndY - beltStartY);
         WasteItem botDelivered = cleanerBot.updateAI(
                 thrownItems, beltItems, stations, bays,
@@ -212,8 +228,40 @@ public class GameController {
         if (botDelivered != null) {
             handleRoute(botDelivered, bays.get(botDelivered.getTargetBin()));
         }
-        if (cleanerBot.getHeldItem() != null && cleanerBot.getHeldItem().isPhysicsActive()) {
-            cleanerBot.getHeldItem().stopProjectile();
+
+        WasteItem curBotHeld = cleanerBot.getHeldItem();
+        if (curBotHeld != null) {
+            if (curBotHeld.isPhysicsActive()) {
+                curBotHeld.stopProjectile();
+            }
+            if (curBotHeld != prevBotHeld) {
+                curBotHeld.clearSpawnDrop();
+                double[] oldPos = preBotPos.get(curBotHeld);
+                if (oldPos != null) {
+                    if (Math.hypot(oldPos[0] - curBotHeld.getX(), oldPos[1] - curBotHeld.getY()) > 1.5) {
+                        curBotHeld.startEaseFrom(oldPos[0], oldPos[1]);
+                    } else {
+                        curBotHeld.armSmoothTransitionFrom(oldPos[0], oldPos[1]);
+                    }
+                } else {
+                    curBotHeld.triggerEaseFromLastJump();
+                }
+            }
+        }
+        for (int i = 0; i < stations.size(); i++) {
+            WasteItem curStItem = stations.get(i).getStoredItem();
+            if (curStItem != null && curStItem != prevStationItems[i]) {
+                double[] oldPos = preBotPos.get(curStItem);
+                if (oldPos != null) {
+                    if (Math.hypot(oldPos[0] - curStItem.getX(), oldPos[1] - curStItem.getY()) > 1.5) {
+                        curStItem.startEaseFrom(oldPos[0], oldPos[1]);
+                    } else {
+                        curStItem.armSmoothTransitionFrom(oldPos[0], oldPos[1]);
+                    }
+                } else {
+                    curStItem.triggerEaseFromLastJump();
+                }
+            }
         }
         if (cleanerBot.isForkliftTaskActive() && forkliftState == ForkliftState.IDLE
                 && isNearForklift(cleanerBot.getX(), cleanerBot.getY(), 130) && hasAnyFullBin()) {
@@ -224,6 +272,7 @@ public class GameController {
         Iterator<WasteItem> thrownIt = thrownItems.iterator();
         while (thrownIt.hasNext()) {
             WasteItem item = thrownIt.next();
+            item.tickPickupCooldown();
             if (item.isPhysicsActive()) {
                 double impactSpd = item.getSpeed();
                 int subSteps = Math.max(1, (int) Math.ceil(impactSpd / 5.0));
@@ -624,6 +673,7 @@ public class GameController {
             return false;
         }
         StationType req = item.getRequiredStation();
+        item.armSmoothTransition();
         if (req == station.getType()) {
             station.placeItem(item);
             popups.add(new FloatingText("LOADED " + station.getType().name(), station.getX(), station.getY() - 10, Color.CYAN));
@@ -813,7 +863,7 @@ public class GameController {
         WasteItem closestFloor = null;
         double bestFloorDist = 95;
         for (WasteItem item : thrownItems) {
-            if (!item.isAirborne()) {
+            if (!item.isAirborne() && item.canBePickedUp()) {
                 double ix = item.getX() + 23;
                 double iy = item.getY() + 23;
                 double dist = Math.hypot(ix - px, iy - py);
@@ -825,7 +875,9 @@ public class GameController {
         }
         if (closestFloor != null) {
             thrownItems.remove(closestFloor);
+            closestFloor.armSmoothTransition();
             closestFloor.stopProjectile();
+            closestFloor.clearPickupCooldown();
             actor.setHeldItem(closestFloor);
             popups.add(new FloatingText("Picked up: " + closestFloor.getDisplayTag(), px - 35, py - 28, Color.YELLOW));
             lastFeedback = "Picked up " + closestFloor.getDisplayTag() + " off the floor!";
@@ -859,6 +911,7 @@ public class GameController {
         }
         if (closestBelt != null) {
             beltItems.remove(closestBelt);
+            closestBelt.armSmoothTransition();
             closestBelt.clearSpawnDrop();
             actor.setHeldItem(closestBelt);
             popups.add(new FloatingText("Picked up: " + closestBelt.getDisplayTag(), px - 35, py - 28, Color.YELLOW));

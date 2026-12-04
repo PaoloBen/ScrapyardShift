@@ -1662,6 +1662,750 @@ public class PixelArtGenerator {
         return pm;
     }
 
+    public static Pixmap buildGameOverPanelSprite() {
+        // 330x240 logical industrial shutdown console (drawn 2x = 660x480 with strict 2x2 pixel blocks)
+        int w = 330, h = 240;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out      = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color steelHi  = Color.valueOf("95A5BA");
+        Color steelMid = Color.valueOf("505C6E");
+        Color steelDk  = Color.valueOf("2A3240");
+        Color bayBg    = Color.valueOf("0E1520");
+        Color logBg    = Color.valueOf("0B111A");
+        Color amberHi  = Color.valueOf("FFF2A6");
+        Color amberMid = Color.valueOf("FFA818");
+        Color redHi    = Color.valueOf("FF9E8A");
+        Color redMid   = Color.valueOf("E8321C");
+        Color redDk    = Color.valueOf("8F140A");
+
+        // 1. Twin top emergency beacons (left x=34, right x=296)
+        for (int bx : new int[]{ 34, 296 }) {
+            pm.setColor(out);      pm.fillRectangle(bx - 10, 14, 20, 7); pm.fillRectangle(bx - 7, 6, 14, 12); pm.fillRectangle(bx - 5, 4, 10, 4);
+            pm.setColor(redDk);    pm.fillRectangle(bx - 6, 8, 12, 7);
+            pm.setColor(redMid);   pm.fillRectangle(bx - 5, 6, 10, 8);
+            pm.setColor(redHi);    pm.fillRectangle(bx - 3, 7, 4, 4);
+            pm.setColor(Color.WHITE); pm.fillRectangle(bx - 2, 7, 2, 2);
+            pm.setColor(steelMid); pm.fillRectangle(bx - 9, 15, 18, 4);
+            pm.setColor(steelHi);  pm.fillRectangle(bx - 9, 15, 18, 1);
+        }
+
+        // 2. Main chamfered heavy steel chassis (x=4..326, y=18..236)
+        int px = 4, py = 18, pw = 322, ph = 218;
+        pm.setColor(out);
+        pm.fillRectangle(px + 8, py, pw - 16, ph);
+        pm.fillRectangle(px, py + 8, pw, ph - 16);
+        pm.fillRectangle(px + 4, py + 4, pw - 8, ph - 8);
+
+        pm.setColor(steelMid);
+        pm.fillRectangle(px + 8, py + 2, pw - 16, ph - 4);
+        pm.fillRectangle(px + 2, py + 8, pw - 4, ph - 16);
+        pm.fillRectangle(px + 4, py + 4, pw - 8, ph - 8);
+
+        // Beveled frame ridges
+        pm.setColor(steelHi);
+        pm.fillRectangle(px + 10, py + 2, pw - 20, 2);
+        pm.fillRectangle(px + 2, py + 10, 2, ph - 20);
+        pm.setColor(steelDk);
+        pm.fillRectangle(px + 10, py + ph - 4, pw - 20, 2);
+        pm.fillRectangle(px + pw - 4, py + 10, 2, ph - 20);
+
+        // 3. Top flanking hazard strips + dark FACILITY SHUTDOWN header bay
+        pm.setColor(out);
+        pm.fillRectangle(18, 22, 294, 14);
+        for (int y = 23; y < 35; y++) {
+            for (int x = 19; x < 311; x++) {
+                if (x < 68 || x > 262) {
+                    int band = ((x + y) / 7) % 2;
+                    pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                    pm.drawPixel(x, y);
+                } else {
+                    pm.setColor(bayBg);
+                    pm.drawPixel(x, y);
+                }
+            }
+        }
+        pm.setColor(out);
+        pm.fillRectangle(68, 22, 2, 14);
+        pm.fillRectangle(260, 22, 2, 14);
+
+        // 4. Recessed GAME OVER display bay + cyan stats strip
+        pm.setColor(out);   pm.fillRectangle(16, 37, 298, 44);
+        pm.setColor(bayBg); pm.fillRectangle(18, 39, 294, 29);
+        pm.setColor(new Color(0.90f, 0.16f, 0.12f, 0.14f));
+        pm.fillRectangle(18, 39, 294, 29);
+        pm.setColor(out);   pm.fillRectangle(16, 68, 298, 2);
+        pm.setColor(Color.valueOf("0A1724")); pm.fillRectangle(18, 70, 294, 9);
+
+        // 5. Recessed Incident & Violation Log terminal
+        pm.setColor(out);   pm.fillRectangle(16, 84, 298, 108);
+        pm.setColor(logBg); pm.fillRectangle(18, 95, 294, 95);
+        // Hazard rail across top of log terminal
+        for (int y = 85; y < 94; y++) {
+            for (int x = 18; x < 312; x++) {
+                int band = ((x + y) / 7) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                pm.drawPixel(x, y);
+            }
+        }
+        // Angled metallic plaque in center of log hazard rail
+        pm.setColor(out);      pm.fillRectangle(86, 82, 158, 15);
+        pm.setColor(steelHi);  pm.fillRectangle(88, 83, 154, 13);
+        pm.setColor(bayBg);    pm.fillRectangle(90, 84, 150, 11);
+
+        // 6. Recessed bottom steel deck for the 3 action buttons + bottom hazard bumper
+        pm.setColor(out);     pm.fillRectangle(16, 195, 298, 30);
+        pm.setColor(steelDk); pm.fillRectangle(18, 197, 294, 26);
+        pm.setColor(out);     pm.fillRectangle(22, 226, 286, 8);
+        for (int y = 227; y < 233; y++) {
+            for (int x = 23; x < 307; x++) {
+                int band = ((x + y) / 7) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                pm.drawPixel(x, y);
+            }
+        }
+
+        // 7. 4 glowing amber corner pods + steel frame bolts
+        for (int[] pod : new int[][]{{10, 22}, {310, 22}, {10, 226}, {310, 226}}) {
+            pm.setColor(out);      pm.fillRectangle(pod[0] - 1, pod[1] - 1, 12, 6);
+            pm.setColor(amberMid); pm.fillRectangle(pod[0], pod[1], 10, 4);
+            pm.setColor(amberHi);  pm.fillRectangle(pod[0] + 1, pod[1], 6, 2);
+        }
+        for (int[] rv : new int[][]{{10, 58}, {316, 58}, {10, 134}, {316, 134}, {10, 206}, {316, 206}}) {
+            pm.setColor(out);     pm.fillRectangle(rv[0], rv[1], 4, 4);
+            pm.setColor(steelHi); pm.fillRectangle(rv[0], rv[1], 2, 2);
+        }
+
+        // 8. Top-center industrial gear + pixel skull emblem with red X eyes
+        int cx = 165, cy = 14;
+        for (int i = 0; i < 8; i++) {
+            double ang = Math.toRadians(i * 45.0);
+            int tx = cx + (int) Math.round(Math.cos(ang) * 12.0);
+            int ty = cy + (int) Math.round(Math.sin(ang) * 12.0);
+            pm.setColor(out);      pm.fillRectangle(tx - 3, ty - 3, 6, 6);
+            pm.setColor(steelMid); pm.fillRectangle(tx - 2, ty - 2, 4, 4);
+        }
+        pm.setColor(out);      pm.fillCircle(cx, cy, 12);
+        pm.setColor(steelHi);  pm.fillCircle(cx, cy, 10);
+        pm.setColor(steelDk);  pm.fillCircle(cx, cy, 9);
+        // Pixel skull dome + jaw
+        pm.setColor(Color.valueOf("EAEFF5"));
+        pm.fillRectangle(cx - 6, cy - 6, 12, 9);
+        pm.fillRectangle(cx - 4, cy + 3, 8, 4);
+        pm.setColor(out);
+        pm.fillRectangle(cx - 5, cy - 3, 4, 4);
+        pm.fillRectangle(cx + 1, cy - 3, 4, 4);
+        pm.fillRectangle(cx - 1, cy + 1, 2, 2);
+        pm.fillRectangle(cx - 2, cy + 5, 1, 2);
+        pm.fillRectangle(cx + 1, cy + 5, 1, 2);
+        // Glowing crimson X-eyes
+        pm.setColor(redMid);
+        pm.drawPixel(cx - 4, cy - 2); pm.drawPixel(cx - 2, cy - 2); pm.drawPixel(cx - 3, cy - 1);
+        pm.drawPixel(cx - 4, cy);     pm.drawPixel(cx - 2, cy);
+        pm.drawPixel(cx + 2, cy - 2); pm.drawPixel(cx + 4, cy - 2); pm.drawPixel(cx + 3, cy - 1);
+        pm.drawPixel(cx + 2, cy);     pm.drawPixel(cx + 4, cy);
+        return pm;
+    }
+
+    public static Pixmap buildGameOverBannerSprite() {
+        // 280x44 chunky crimson GAME OVER text flanked by twin glowing warning triangles
+        int w = 280, h = 44;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+
+        // Twin red warning triangles on left (x=22) & right (x=258)
+        for (int tx : new int[]{ 24, 256 }) {
+            pm.setColor(out);
+            pm.fillTriangle(tx, 5, tx - 18, 38, tx + 18, 38);
+            pm.setColor(Color.valueOf("E8321C"));
+            pm.fillTriangle(tx, 9, tx - 14, 35, tx + 14, 35);
+            pm.setColor(Color.valueOf("2E0D10"));
+            pm.fillTriangle(tx, 14, tx - 9, 32, tx + 9, 32);
+            pm.setColor(Color.valueOf("FF6B52"));
+            pm.fillRectangle(tx - 1, 18, 3, 8);
+            pm.fillRectangle(tx - 1, 28, 3, 3);
+        }
+
+        // Chunky 3D crimson GAME OVER lettering
+        drawCountdownText(pm, "GAME OVER", 3, false,
+                Color.valueOf("FF8A75"), Color.valueOf("E8321C"), Color.valueOf("B81D13"),
+                Color.valueOf("590C0C"), out);
+        return pm;
+    }
+
+    public static Pixmap buildDebriefIconSprite(int iconType) {
+        // 16x16 crisp pixel icons (0: Restart Loop Arrow, 1: Upgrade Shop Cart)
+        Pixmap pm = new Pixmap(16, 16, Pixmap.Format.RGBA8888);
+        Color out = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        if (iconType == 0) {
+            // Circular restart arrow
+            pm.setColor(out);
+            pm.fillCircle(8, 8, 7);
+            pm.setColor(Color.WHITE);
+            pm.fillCircle(8, 8, 5);
+            pm.setColor(out);
+            pm.fillCircle(8, 8, 3);
+            // Break ring on top-right & stamp arrowhead
+            pm.setBlending(Pixmap.Blending.None);
+            pm.setColor(0, 0, 0, 0);
+            pm.fillRectangle(9, 1, 6, 6);
+            pm.setBlending(Pixmap.Blending.SourceOver);
+            pm.setColor(out);
+            pm.fillTriangle(8, 1, 15, 4, 9, 8);
+            pm.setColor(Color.WHITE);
+            pm.fillTriangle(9, 2, 13, 4, 9, 6);
+        } else {
+            // Industrial shopping cart
+            pm.setColor(out);
+            pm.fillRectangle(1, 2, 4, 3);
+            pm.fillRectangle(3, 4, 12, 7);
+            pm.fillRectangle(5, 11, 8, 4);
+            pm.setColor(Color.valueOf("FFF5B8"));
+            pm.fillRectangle(2, 3, 2, 1);
+            pm.fillRectangle(4, 5, 10, 5);
+            pm.setColor(Color.valueOf("D98212"));
+            pm.fillRectangle(6, 6, 2, 3); pm.fillRectangle(10, 6, 2, 3);
+            pm.setColor(Color.WHITE);
+            pm.fillRectangle(5, 12, 2, 2); pm.fillRectangle(11, 12, 2, 2);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildVictoryPanelSprite() {
+        // 330x240 logical industrial victory console (drawn 2x = 660x480 with strict 2x2 pixel blocks)
+        int w = 330, h = 240;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out      = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color steelHi  = Color.valueOf("95A5BA");
+        Color steelMid = Color.valueOf("505C6E");
+        Color steelDk  = Color.valueOf("2A3240");
+        Color bayBg    = Color.valueOf("0E1520");
+        Color deckBg   = Color.valueOf("0B111A");
+        Color amberHi  = Color.valueOf("FFF5B8");
+        Color amberMid = Color.valueOf("FFA818");
+        Color amberDk  = Color.valueOf("C4540A");
+        Color goldHi   = Color.valueOf("FFF6B0");
+        Color goldMid  = Color.valueOf("FBC531");
+        Color goldDk   = Color.valueOf("B86E08");
+
+        // 1. Twin top golden celebration beacons (left x=34, right x=296)
+        for (int bx : new int[]{ 34, 296 }) {
+            pm.setColor(out);      pm.fillRectangle(bx - 10, 14, 20, 7); pm.fillRectangle(bx - 7, 6, 14, 12); pm.fillRectangle(bx - 5, 4, 10, 4);
+            pm.setColor(amberDk);  pm.fillRectangle(bx - 6, 8, 12, 7);
+            pm.setColor(amberMid); pm.fillRectangle(bx - 5, 6, 10, 8);
+            pm.setColor(amberHi);  pm.fillRectangle(bx - 3, 7, 4, 4);
+            pm.setColor(Color.WHITE); pm.fillRectangle(bx - 2, 7, 2, 2);
+            pm.setColor(steelMid); pm.fillRectangle(bx - 9, 15, 18, 4);
+            pm.setColor(steelHi);  pm.fillRectangle(bx - 9, 15, 18, 1);
+        }
+
+        // 2. Main chamfered heavy steel chassis (x=4..326, y=18..236)
+        int px = 4, py = 18, pw = 322, ph = 218;
+        pm.setColor(out);
+        pm.fillRectangle(px + 8, py, pw - 16, ph);
+        pm.fillRectangle(px, py + 8, pw, ph - 16);
+        pm.fillRectangle(px + 4, py + 4, pw - 8, ph - 8);
+
+        pm.setColor(steelMid);
+        pm.fillRectangle(px + 8, py + 2, pw - 16, ph - 4);
+        pm.fillRectangle(px + 2, py + 8, pw - 4, ph - 16);
+        pm.fillRectangle(px + 4, py + 4, pw - 8, ph - 8);
+
+        // Beveled frame ridges
+        pm.setColor(steelHi);
+        pm.fillRectangle(px + 10, py + 2, pw - 20, 2);
+        pm.fillRectangle(px + 2, py + 10, 2, ph - 20);
+        pm.setColor(steelDk);
+        pm.fillRectangle(px + 10, py + ph - 4, pw - 20, 2);
+        pm.fillRectangle(px + pw - 4, py + 10, 2, ph - 20);
+
+        // Side vertical amber accent ribs flanking the middle chassis
+        for (int sx : new int[]{ 6, 320 }) {
+            pm.setColor(out);      pm.fillRectangle(sx, 50, 4, 42);
+            pm.setColor(amberMid); pm.fillRectangle(sx + 1, 51, 2, 40);
+            pm.setColor(amberHi);  pm.fillRectangle(sx + 1, 52, 1, 14);
+        }
+
+        // 3. Top flanking hazard strips + dark Facility Name header bay
+        pm.setColor(out);
+        pm.fillRectangle(18, 22, 294, 14);
+        for (int y = 23; y < 35; y++) {
+            for (int x = 19; x < 311; x++) {
+                if (x < 62 || x > 268) {
+                    int band = ((x + y) / 7) % 2;
+                    pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                    pm.drawPixel(x, y);
+                } else {
+                    pm.setColor(bayBg);
+                    pm.drawPixel(x, y);
+                }
+            }
+        }
+        pm.setColor(out);
+        pm.fillRectangle(62, 22, 2, 14);
+        pm.fillRectangle(266, 22, 2, 14);
+
+        // 4. Recessed COMPLETE! display bay with subtle emerald victory wash
+        pm.setColor(out);   pm.fillRectangle(16, 37, 298, 33);
+        pm.setColor(bayBg); pm.fillRectangle(18, 39, 294, 29);
+        pm.setColor(new Color(0.12f, 0.86f, 0.44f, 0.12f));
+        pm.fillRectangle(18, 39, 294, 29);
+
+        // 5. Recessed 4-Column Shift Stats Deck (x=16..314, y=73..107)
+        pm.setColor(out);    pm.fillRectangle(16, 73, 298, 34);
+        pm.setColor(deckBg); pm.fillRectangle(18, 75, 294, 30);
+        pm.setColor(Color.valueOf("1E2D3D"));
+        pm.fillRectangle(18, 75, 294, 1);
+        for (int divX : new int[]{ 91, 165, 239 }) {
+            pm.setColor(Color.valueOf("2A3B4D"));
+            pm.fillRectangle(divX, 79, 1, 22);
+            pm.setColor(Color.valueOf("506982"));
+            pm.fillRectangle(divX, 82, 1, 16);
+        }
+
+        // 6. Recessed Cyan-Trimmed Upgrade Status Banner (x=16..314, y=110..133)
+        pm.setColor(out);                     pm.fillRectangle(16, 110, 298, 23);
+        pm.setColor(Color.valueOf("1A5E63")); pm.fillRectangle(17, 111, 296, 21);
+        pm.setColor(Color.valueOf("0A1A24")); pm.fillRectangle(18, 112, 294, 19);
+        pm.setColor(Color.valueOf("2AD4C8")); pm.fillRectangle(20, 112, 290, 1);
+
+        // 7. Recessed 2x3 Action Button Deck + Bottom Hazard Bumper
+        pm.setColor(out);     pm.fillRectangle(16, 137, 298, 86);
+        pm.setColor(steelDk); pm.fillRectangle(18, 139, 294, 82);
+        pm.setColor(out);     pm.fillRectangle(22, 226, 286, 8);
+        for (int y = 227; y < 233; y++) {
+            for (int x = 23; x < 307; x++) {
+                int band = ((x + y) / 7) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                pm.drawPixel(x, y);
+            }
+        }
+
+        // 8. 4 Glowing Amber Corner Pods + Steel Frame Rivets
+        for (int[] pod : new int[][]{{10, 22}, {310, 22}, {10, 226}, {310, 226}}) {
+            pm.setColor(out);      pm.fillRectangle(pod[0] - 1, pod[1] - 1, 12, 6);
+            pm.setColor(amberMid); pm.fillRectangle(pod[0], pod[1], 10, 4);
+            pm.setColor(amberHi);  pm.fillRectangle(pod[0] + 1, pod[1], 6, 2);
+        }
+        for (int[] rv : new int[][]{{10, 108}, {316, 108}, {10, 152}, {316, 152}, {10, 206}, {316, 206}}) {
+            pm.setColor(out);     pm.fillRectangle(rv[0], rv[1], 4, 4);
+            pm.setColor(steelHi); pm.fillRectangle(rv[0], rv[1], 2, 2);
+        }
+
+        // 9. Top-Center Industrial Gear + Golden Trophy Medallion
+        int cx = 165, cy = 14;
+        for (int i = 0; i < 8; i++) {
+            double ang = Math.toRadians(i * 45.0);
+            int tx = cx + (int) Math.round(Math.cos(ang) * 12.0);
+            int ty = cy + (int) Math.round(Math.sin(ang) * 12.0);
+            pm.setColor(out);      pm.fillRectangle(tx - 3, ty - 3, 6, 6);
+            pm.setColor(steelMid); pm.fillRectangle(tx - 2, ty - 2, 4, 4);
+        }
+        pm.setColor(out);      pm.fillCircle(cx, cy, 12);
+        pm.setColor(steelHi);  pm.fillCircle(cx, cy, 10);
+        pm.setColor(steelDk);  pm.fillCircle(cx, cy, 9);
+
+        // Golden trophy cup handles, bowl, stem & pedestal
+        pm.setColor(out);
+        pm.fillRectangle(cx - 8, cy - 6, 16, 6);
+        pm.fillRectangle(cx - 6, cy - 8, 12, 11);
+        pm.fillRectangle(cx - 3, cy + 2, 6, 4);
+        pm.fillRectangle(cx - 5, cy + 5, 10, 4);
+        // Handles
+        pm.setColor(goldDk);
+        pm.fillRectangle(cx - 7, cy - 5, 2, 4); pm.fillRectangle(cx + 5, cy - 5, 2, 4);
+        // Cup bowl + highlight
+        pm.setColor(goldMid);
+        pm.fillRectangle(cx - 5, cy - 7, 10, 7);
+        pm.fillRectangle(cx - 4, cy, 8, 2);
+        pm.setColor(goldHi);
+        pm.fillRectangle(cx - 5, cy - 7, 10, 2);
+        pm.fillRectangle(cx - 4, cy - 5, 3, 5);
+        pm.setColor(goldDk);
+        pm.fillRectangle(cx + 2, cy - 5, 3, 5);
+        // Stem & pedestal
+        pm.setColor(goldMid); pm.fillRectangle(cx - 2, cy + 2, 4, 4);
+        pm.setColor(goldDk);  pm.fillRectangle(cx - 4, cy + 6, 8, 2);
+        pm.setColor(goldHi);  pm.fillRectangle(cx - 4, cy + 6, 8, 1);
+        return pm;
+    }
+
+    public static Pixmap buildVictoryBannerSprite() {
+        // 280x44 chunky emerald COMPLETE! banner flanked by twin golden stars
+        int w = 280, h = 44;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out     = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color starHi  = Color.valueOf("FFF6B0");
+        Color starMid = Color.valueOf("FBC531");
+        Color starDk  = Color.valueOf("D97B12");
+
+        // Twin golden 5-point pixel stars on left (x=24) & right (x=256)
+        for (int sx : new int[]{ 24, 256 }) {
+            int sy = 22;
+            pm.setColor(out);
+            pm.fillTriangle(sx, sy - 13, sx - 5, sy + 2, sx + 5, sy + 2);
+            pm.fillTriangle(sx - 13, sy - 3, sx + 13, sy - 3, sx, sy + 7);
+            pm.fillTriangle(sx - 9, sy + 12, sx, sy - 2, sx + 4, sy + 5);
+            pm.fillTriangle(sx + 9, sy + 12, sx, sy - 2, sx - 4, sy + 5);
+
+            pm.setColor(starMid);
+            pm.fillTriangle(sx, sy - 10, sx - 3, sy + 1, sx + 3, sy + 1);
+            pm.fillTriangle(sx - 10, sy - 2, sx + 10, sy - 2, sx, sy + 5);
+            pm.fillTriangle(sx - 7, sy + 9, sx, sy - 1, sx + 2, sy + 4);
+            pm.fillTriangle(sx + 7, sy + 9, sx, sy - 1, sx - 2, sy + 4);
+
+            pm.setColor(starHi); pm.fillRectangle(sx - 2, sy - 5, 3, 4);
+            pm.setColor(starDk); pm.fillRectangle(sx, sy + 2, 3, 2);
+        }
+
+        // Chunky 3D emerald-green COMPLETE! lettering
+        drawCountdownText(pm, "COMPLETE!", 3, false,
+                Color.valueOf("C4FFBA"), Color.valueOf("38E868"), Color.valueOf("15A847"),
+                Color.valueOf("0A4F26"), out);
+        return pm;
+    }
+
+    public static Pixmap buildStageBannerPlateSprite() {
+        // 270x84 logical industrial steel hatch nameplate (drawn 2x = 540x168 with crisp nearest-neighbor pixels)
+        int w = 270, h = 84;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out      = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color steelHi  = Color.valueOf("8D9CB0");
+        Color steelMid = Color.valueOf("505C6E");
+        Color steelDk  = Color.valueOf("2C3442");
+        Color bayBg    = Color.valueOf("131B26");
+        Color amberHi  = Color.valueOf("FFF2A6");
+        Color amberMid = Color.valueOf("FFA818");
+        Color amberDk  = Color.valueOf("C4540A");
+
+        // 1. Industrial gear peeking out behind the top center
+        int gCx = 135, gCy = 18;
+        for (int i = 0; i < 9; i++) {
+            double ang = Math.toRadians(-168.0 + i * 19.5);
+            int tx = gCx + (int) Math.round(Math.cos(ang) * 15.5);
+            int ty = gCy + (int) Math.round(Math.sin(ang) * 15.5);
+            pm.setColor(out);      pm.fillRectangle(tx - 3, ty - 3, 6, 6);
+            pm.setColor(steelMid); pm.fillRectangle(tx - 2, ty - 2, 4, 4);
+            pm.setColor(steelHi);  pm.fillRectangle(tx - 2, ty - 2, 4, 1);
+        }
+        pm.setColor(out);      pm.fillCircle(gCx, gCy, 14);
+        pm.setColor(steelMid); pm.fillCircle(gCx, gCy, 12);
+        pm.setColor(steelHi);  pm.fillCircle(gCx, gCy - 1, 10);
+        pm.setColor(steelDk);  pm.fillCircle(gCx, gCy + 1, 9);
+        pm.setColor(out);      pm.fillCircle(gCx, gCy, 5);
+
+        // 2. Twin top warning lamp domes mounted on left & right of top rail
+        for (int lx : new int[]{ 57, 213 }) {
+            pm.setColor(out);      pm.fillRectangle(lx - 8, 9, 16, 7);  pm.fillRectangle(lx - 6, 7, 12, 9);
+            pm.setColor(amberDk);  pm.fillRectangle(lx - 6, 10, 12, 4);
+            pm.setColor(amberMid); pm.fillRectangle(lx - 5, 8, 10, 5);
+            pm.setColor(amberHi);  pm.fillRectangle(lx - 3, 9, 6, 2);
+            pm.setColor(steelDk);  pm.fillRectangle(lx - 7, 13, 14, 2);
+        }
+
+        // 3. Heavy left & right side hatch clamps gripping the shutter seam
+        for (int cx : new int[]{ 4, 254 }) {
+            pm.setColor(out);      pm.fillRectangle(cx, 28, 12, 34);
+            pm.setColor(steelMid); pm.fillRectangle(cx + 1, 29, 10, 32);
+            pm.setColor(steelHi);  pm.fillRectangle(cx + 1, 29, 10, 3);
+            pm.setColor(steelDk);  pm.fillRectangle(cx + 1, 57, 10, 4);
+            // Clamp bolts
+            pm.setColor(out);     pm.fillRectangle(cx + 4, 34, 4, 4); pm.fillRectangle(cx + 4, 52, 4, 4);
+            pm.setColor(steelHi); pm.fillRectangle(cx + 4, 34, 2, 2); pm.fillRectangle(cx + 4, 52, 2, 2);
+        }
+
+        // 4. Main chamfered heavy steel plate chassis (x=12..258, y=14..78)
+        int bx = 12, by = 14, bw = 246, bh = 64;
+        pm.setColor(out);
+        pm.fillRectangle(bx + 6, by, bw - 12, bh);
+        pm.fillRectangle(bx, by + 6, bw, bh - 12);
+        pm.fillRectangle(bx + 3, by + 3, bw - 6, bh - 6);
+
+        pm.setColor(steelMid);
+        pm.fillRectangle(bx + 6, by + 2, bw - 12, bh - 4);
+        pm.fillRectangle(bx + 2, by + 6, bw - 4, bh - 12);
+        pm.fillRectangle(bx + 4, by + 4, bw - 8, bh - 8);
+
+        // Top & bottom metallic bevel ridges
+        pm.setColor(steelHi);
+        pm.fillRectangle(bx + 8, by + 2, bw - 16, 2);
+        pm.fillRectangle(bx + 2, by + 8, 2, bh - 16);
+        pm.setColor(steelDk);
+        pm.fillRectangle(bx + 8, by + bh - 4, bw - 16, 2);
+        pm.fillRectangle(bx + bw - 4, by + 8, 2, bh - 16);
+
+        // 4 glowing amber corner status pods
+        for (int[] pod : new int[][]{{18, 17}, {244, 17}, {18, 70}, {244, 70}}) {
+            pm.setColor(out);      pm.fillRectangle(pod[0] - 1, pod[1] - 1, 10, 6);
+            pm.setColor(amberMid); pm.fillRectangle(pod[0], pod[1], 8, 4);
+            pm.setColor(amberHi);  pm.fillRectangle(pod[0] + 1, pod[1], 6, 2);
+        }
+
+        // 5. Recessed dark display bay for the facility title (x=26..244, y=22..53)
+        pm.setColor(out);   pm.fillRectangle(25, 21, 220, 33);
+        pm.setColor(bayBg); pm.fillRectangle(27, 23, 216, 29);
+        // Subtle brushed diagonal sheen panels inside display bay
+        pm.setColor(new Color(1f, 1f, 1f, 0.045f));
+        for (int sx = 34; sx < 228; sx += 34) {
+            pm.fillRectangle(sx, 24, 12, 27);
+        }
+        pm.setColor(Color.valueOf("233042"));
+        pm.fillRectangle(27, 23, 216, 1);
+
+        // 6. Lower flanking hazard stripes beside the bolted subtitle plate
+        pm.setColor(out);
+        pm.fillRectangle(25, 56, 25, 16);
+        pm.fillRectangle(220, 56, 25, 16);
+        for (int y = 57; y < 71; y++) {
+            for (int x = 26; x < 49; x++) {
+                int band = ((x + y) / 6) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                pm.drawPixel(x, y);
+            }
+            for (int x = 221; x < 244; x++) {
+                int band = ((x + y) / 6) % 2;
+                pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                pm.drawPixel(x, y);
+            }
+        }
+
+        // 7. Bolted metallic subtitle nameplate for Quota & Time Limit (x=51..219, y=55..73)
+        pm.setColor(out);      pm.fillRectangle(51, 55, 168, 19);
+        pm.setColor(steelHi);  pm.fillRectangle(52, 56, 166, 17);
+        pm.setColor(steelDk);  pm.fillRectangle(53, 57, 164, 15);
+        pm.setColor(bayBg);    pm.fillRectangle(54, 58, 162, 13);
+        for (int[] rv : new int[][]{{55, 59}, {213, 59}, {55, 68}, {213, 68}}) {
+            pm.setColor(steelHi); pm.fillRectangle(rv[0], rv[1], 2, 2);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildCountdownSprite(int step) {
+        // Strict 2x2 pixel-art banners inspired by Classic (3), Neon Cyan (2), Kinetic Red (1), & Explosion (GO!)
+        Color out = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        if (step == 0) {
+            // 260x140 Explosive GO! (Starburst rays + cartoon explosion cloud + speed streaks + tilted chunky GO!)
+            int w = 260, h = 140;
+            Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+
+            // 1. Outermost jagged golden starburst spikes
+            int[][] spikes = {
+                    {130, 4}, {182, 12}, {234, 24}, {254, 68}, {238, 114},
+                    {184, 132}, {130, 136}, {76, 132}, {22, 114}, {6, 68}, {26, 24}, {78, 12}
+            };
+            for (int i = 0; i < spikes.length; i++) {
+                int[] p = spikes[i];
+                int ox = (i % 2 == 0) ? 18 : 12;
+                int oy = (i % 2 == 0) ? 14 : 10;
+                pm.setColor(out);
+                pm.fillTriangle(130 - ox, 70, 130 + ox, 70, p[0], p[1]);
+                pm.fillTriangle(130, 70 - oy, 130, 70 + oy, p[0], p[1]);
+                pm.setColor(Color.valueOf("FF7B00"));
+                pm.fillTriangle(130 - ox + 4, 70, 130 + ox - 4, 70, (p[0] * 9 + 130) / 10, (p[1] * 9 + 70) / 10);
+                pm.setColor(Color.valueOf("FFD633"));
+                pm.fillTriangle(130 - 6, 70, 130 + 6, 70, (p[0] * 7 + 390) / 10, (p[1] * 7 + 210) / 10);
+            }
+
+            // 2. Billowing cartoon smoke & fiery blast cloud lobes
+            int[][] puffs = {
+                    {68, 52, 30}, {112, 36, 32}, {158, 38, 30}, {196, 56, 28},
+                    {190, 92, 28}, {148, 104, 30}, {102, 102, 30}, {64, 88, 28}
+            };
+            pm.setColor(out);
+            for (int[] c : puffs) pm.fillCircle(c[0], c[1], c[2] + 4);
+            pm.setColor(Color.valueOf("5C5366"));
+            for (int[] c : puffs) pm.fillCircle(c[0], c[1], c[2]);
+            pm.setColor(Color.valueOf("8A8296"));
+            for (int[] c : puffs) pm.fillCircle(c[0] - 2, c[1] - 4, Math.max(8, c[2] - 6));
+
+            // Hot orange-yellow blast core
+            pm.setColor(Color.valueOf("E84118")); pm.fillCircle(130, 70, 44); pm.fillCircle(86, 72, 28); pm.fillCircle(174, 72, 28);
+            pm.setColor(Color.valueOf("FF9F1A")); pm.fillCircle(130, 70, 34); pm.fillCircle(94, 70, 22); pm.fillCircle(166, 70, 22);
+            pm.setColor(Color.valueOf("FFF3A1")); pm.fillCircle(130, 70, 22);
+
+            // 3. Punchy horizontal speed-streak flashes flanking GO!
+            pm.setColor(Color.valueOf("FFF9C4"));
+            pm.fillRectangle(10, 56, 36, 4); pm.fillRectangle(214, 54, 38, 4);
+            pm.fillRectangle(16, 82, 30, 4); pm.fillRectangle(216, 80, 34, 4);
+            pm.setColor(Color.valueOf("38FF9C"));
+            pm.fillRectangle(22, 68, 28, 4); pm.fillRectangle(210, 66, 32, 4);
+
+            // 4. Massive slanted gold-white 3D GO!
+            drawCountdownText(pm, "GO!", 8, true,
+                    Color.valueOf("FFFCE0"), Color.valueOf("FFD426"), Color.valueOf("F07B16"),
+                    Color.valueOf("8A260C"), out);
+            return pm;
+        }
+
+        // 220x120 Escalating Steel Industrial Plates for 3, 2, 1
+        int w = 220, h = 120;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        int bx = 26, by = 14, bw = 168, bh = 92;
+
+        // Style-specific outer energy/accent flair
+        if (step == 3) {
+            // Classic yellow punch ticks popping off both sides
+            for (int side = -1; side <= 1; side += 2) {
+                int sx = (side < 0) ? 14 : (w - 14);
+                for (int k = -1; k <= 1; k++) {
+                    int y0 = 60 + k * 20;
+                    int xOut = sx + side * (k == 0 ? 10 : 8);
+                    int yOut = y0 + k * 8;
+                    pm.setColor(out);
+                    pm.fillTriangle(sx, y0 - 5, sx, y0 + 5, xOut, yOut);
+                    pm.setColor(Color.valueOf("FFD426"));
+                    pm.fillTriangle(sx, y0 - 3, sx, y0 + 3, xOut - side * 2, yOut);
+                }
+            }
+        } else if (step == 2) {
+            // Glowing electric cyan outer aura
+            pm.setColor(new Color(0.10f, 0.85f, 1.0f, 0.34f));
+            pm.fillRectangle(bx - 10, by - 8, bw + 20, bh + 16);
+            pm.setColor(new Color(0.35f, 0.96f, 1.0f, 0.62f));
+            pm.fillRectangle(bx - 6, by - 4, bw + 12, bh + 8);
+        } else {
+            // Crimson urgency halo
+            pm.setColor(new Color(1.0f, 0.22f, 0.10f, 0.32f));
+            pm.fillRectangle(bx - 8, by - 6, bw + 16, bh + 12);
+        }
+
+        // Chamfered heavy steel plate chassis
+        pm.setColor(out);
+        pm.fillRectangle(bx + 8, by, bw - 16, bh);
+        pm.fillRectangle(bx, by + 8, bw, bh - 16);
+        pm.fillRectangle(bx + 4, by + 4, bw - 8, bh - 8);
+
+        Color frameCol = (step == 2) ? Color.valueOf("3A7CA5") : Color.valueOf("505C6E");
+        Color frameHi  = (step == 2) ? Color.valueOf("66F0FF") : Color.valueOf("8292A6");
+        Color innerBg  = (step == 2) ? Color.valueOf("14293D") : (step == 1 ? Color.valueOf("261820") : Color.valueOf("1D2432"));
+
+        pm.setColor(frameCol);
+        pm.fillRectangle(bx + 8, by + 4, bw - 16, bh - 8);
+        pm.fillRectangle(bx + 4, by + 8, bw - 8, bh - 16);
+        pm.setColor(frameHi);
+        pm.fillRectangle(bx + 10, by + 4, bw - 20, 4);
+
+        // Recessed inner screen bay
+        pm.setColor(out);      pm.fillRectangle(bx + 12, by + 12, bw - 24, bh - 24);
+        pm.setColor(innerBg);  pm.fillRectangle(bx + 14, by + 14, bw - 28, bh - 28);
+
+        // Diagonal subtle panel scan sheen inside bay
+        pm.setColor(new Color(1f, 1f, 1f, 0.06f));
+        for (int s = 0; s < 5; s++) {
+            int sx = bx + 20 + s * 30;
+            pm.fillRectangle(sx, by + 16, 10, bh - 32);
+        }
+
+        if (step == 3) {
+            // Top & bottom yellow/black hazard stripes
+            for (int x = bx + 14; x < bx + bw - 14; x += 2) {
+                for (int y = by + 4; y < by + 12; y += 2) {
+                    int band = ((x + y) / 10) % 2;
+                    pm.setColor(band == 0 ? Color.valueOf("F5C21B") : Color.valueOf("1B2028"));
+                    pm.fillRectangle(x, y, 2, 2);
+                    pm.fillRectangle(x, by + bh - 12 + (y - (by + 4)), 2, 2);
+                }
+            }
+            drawCountdownText(pm, "3", 8, false,
+                    Color.valueOf("FFF5A8"), Color.valueOf("FBC531"), Color.valueOf("E67E22"),
+                    Color.valueOf("7A2E08"), out);
+        } else if (step == 2) {
+            // Glowing neon cyan side capacitor bars & inner ring
+            pm.setColor(Color.valueOf("24E8FF"));
+            pm.fillRectangle(bx + 4, by + 24, 6, bh - 48);
+            pm.fillRectangle(bx + bw - 10, by + 24, 6, bh - 48);
+            pm.drawRectangle(bx + 14, by + 14, bw - 28, bh - 28);
+            pm.setColor(Color.valueOf("C7FFFF"));
+            pm.fillRectangle(bx + 6, by + 28, 2, bh - 56);
+            pm.fillRectangle(bx + bw - 8, by + 28, 2, bh - 56);
+            drawCountdownText(pm, "2", 8, false,
+                    Color.valueOf("E8FFFF"), Color.valueOf("4CF2FF"), Color.valueOf("00A8FF"),
+                    Color.valueOf("0D4C8A"), out);
+        } else {
+            // Fiery crimson corner trim & hot diagonal speed-slash streaks
+            pm.setColor(Color.valueOf("E84118"));
+            pm.fillRectangle(bx + 12, by + 4, 38, 6);  pm.fillRectangle(bx + bw - 50, by + 4, 38, 6);
+            pm.fillRectangle(bx + 12, by + bh - 10, 38, 6); pm.fillRectangle(bx + bw - 50, by + bh - 10, 38, 6);
+            // Kinetic flame slash lines across left & right corners
+            for (int d = 0; d < 46; d += 2) {
+                pm.setColor(Color.valueOf("FF4D1A"));
+                pm.fillRectangle(bx - 4 + d, by + bh - 18 - d, 10, 6);
+                pm.fillRectangle(bx + bw - 48 + d, by + 56 - d, 10, 6);
+                pm.setColor(Color.valueOf("FFE066"));
+                pm.fillRectangle(bx - 2 + d, by + bh - 16 - d, 4, 2);
+                pm.fillRectangle(bx + bw - 46 + d, by + 58 - d, 4, 2);
+            }
+            drawCountdownText(pm, "1", 8, false,
+                    Color.valueOf("FFF0A6"), Color.valueOf("FF9F1A"), Color.valueOf("E84118"),
+                    Color.valueOf("6B120C"), out);
+        }
+
+        // Corner industrial rivets
+        for (int[] rv : new int[][]{{bx + 8, by + 14}, {bx + bw - 12, by + 14}, {bx + 8, by + bh - 18}, {bx + bw - 12, by + bh - 18}}) {
+            pm.setColor(out); pm.fillRectangle(rv[0], rv[1], 4, 4);
+            pm.setColor(Color.valueOf("DCE4EC")); pm.fillRectangle(rv[0], rv[1], 2, 2);
+        }
+        return pm;
+    }
+
+    private static void drawCountdownText(Pixmap pm, String text, int scale, boolean italic,
+                                          Color topCol, Color midCol, Color botCol, Color depthCol, Color outCol) {
+        int totalW = 0;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            totalW += (g[0].length() + 1) * scale;
+        }
+        totalW -= scale;
+        int startX = (pm.getWidth() - totalW) / 2;
+        int topY = (pm.getHeight() - 8 * scale) / 2 - 2;
+
+        // Pass 1: Heavy warm-charcoal outline & drop shadow
+        int cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                int slant = italic ? ((7 - r) * 2) : 0;
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.setColor(outCol);
+                        pm.fillRectangle(cx + c * scale + slant - 4, topY + r * scale - 4, scale + 8, scale + 12);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+        // Pass 2: Chunky 3D metallic depth
+        cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                int slant = italic ? ((7 - r) * 2) : 0;
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.setColor(depthCol);
+                        pm.fillRectangle(cx + c * scale + slant, topY + r * scale + 6, scale, scale);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+        // Pass 3: 3-band vibrant beveled face
+        cx = startX;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = getBedrockGlyph(text.charAt(i));
+            for (int r = 0; r < g.length; r++) {
+                int slant = italic ? ((7 - r) * 2) : 0;
+                Color col = (r <= 1) ? topCol : (r <= 4 ? midCol : botCol);
+                pm.setColor(col);
+                for (int c = 0; c < g[r].length(); c++) {
+                    if (g[r].charAt(c) == '#') {
+                        pm.fillRectangle(cx + c * scale + slant, topY + r * scale, scale, scale);
+                    }
+                }
+            }
+            cx += (g[0].length() + 1) * scale;
+        }
+    }
+
     public static Pixmap buildUiPanelFillSprite() {
         // 48x48 9-patch (2x2 pixel blocks, 12px split) clean beveled panel interior
         Pixmap pm = new Pixmap(48, 48, Pixmap.Format.RGBA8888);

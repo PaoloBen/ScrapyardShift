@@ -61,6 +61,19 @@ public class GdxAssets {
     public final Texture dashTrailTexture;
     public final TextureRegion[] dashTrailFrames;
 
+    public final Texture countdown3Texture;
+    public final Texture countdown2Texture;
+    public final Texture countdown1Texture;
+    public final Texture countdownGoTexture;
+
+    public final Texture stageBannerPlateTexture;
+
+    public final Texture gameoverPanelTexture;
+    public final Texture gameoverBannerTexture;
+
+    public final Texture victoryPanelTexture;
+    public final Texture victoryBannerTexture;
+
     public final Texture gameLogoTexture;
     public final Texture uiPanelFillTexture;
     public final Texture uiPanelBorderTexture;
@@ -141,6 +154,9 @@ public class GdxAssets {
     public Sound sfxFootstep;
     public Sound sfxDash;
 
+    public Sound sfxCountdownTick;
+    public Sound sfxCountdownGo;
+
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
     private boolean captureNextPcmAnalysis = false;
@@ -215,6 +231,19 @@ public class GdxAssets {
         dashConeFrames = sliceVerticalStrip(dashConeTexture, 4);
         dashTrailTexture = PixelArtGenerator.loadOrCreate("fx/dash_trail.png", PixelArtGenerator::buildDashWindTrailSprite);
         dashTrailFrames = sliceVerticalStrip(dashTrailTexture, 4);
+
+        countdown3Texture  = PixelArtGenerator.loadOrCreate("ui/countdown_3.png",  () -> PixelArtGenerator.buildCountdownSprite(3));
+        countdown2Texture  = PixelArtGenerator.loadOrCreate("ui/countdown_2.png",  () -> PixelArtGenerator.buildCountdownSprite(2));
+        countdown1Texture  = PixelArtGenerator.loadOrCreate("ui/countdown_1.png",  () -> PixelArtGenerator.buildCountdownSprite(1));
+        countdownGoTexture = PixelArtGenerator.loadOrCreate("ui/countdown_go.png", () -> PixelArtGenerator.buildCountdownSprite(0));
+
+        stageBannerPlateTexture = PixelArtGenerator.loadOrCreate("ui/stage_banner_plate.png", PixelArtGenerator::buildStageBannerPlateSprite);
+
+        gameoverPanelTexture  = PixelArtGenerator.loadOrCreate("ui/gameover_panel.png",  PixelArtGenerator::buildGameOverPanelSprite);
+        gameoverBannerTexture = PixelArtGenerator.loadOrCreate("ui/gameover_banner.png", PixelArtGenerator::buildGameOverBannerSprite);
+
+        victoryPanelTexture   = PixelArtGenerator.loadOrCreate("ui/victory_panel.png",   PixelArtGenerator::buildVictoryPanelSprite);
+        victoryBannerTexture  = PixelArtGenerator.loadOrCreate("ui/victory_banner.png",  PixelArtGenerator::buildVictoryBannerSprite);
 
         gameLogoTexture = PixelArtGenerator.loadOrCreate("ui/game_logo.png", PixelArtGenerator::buildGameLogoSprite);
         uiPanelFillTexture = PixelArtGenerator.loadOrCreate("ui/panel_frame.png", PixelArtGenerator::buildUiPanelFillSprite);
@@ -691,6 +720,9 @@ public class GdxAssets {
         sfxFootstep        = loadCustomOrGenerate("sfx_footstep",         this::generateFootstepSound);
         sfxDash            = loadCustomOrGenerate("sfx_dash",             this::generateDashSound);
 
+        sfxCountdownTick   = loadCustomOrGenerate("sfx_countdown_tick",   this::generateCountdownTickSound);
+        sfxCountdownGo     = loadCustomOrGenerate("sfx_countdown_go",     this::generateCountdownGoSound);
+
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
                 new int[]{523, 659, 784, 659, 880, 784, 659, 523, 587, 698, 880, 698, 784, 659, 587, 0},
@@ -1107,6 +1139,52 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateCountdownTickSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.28f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.min(1.0, p * 35.0) * Math.pow(1.0 - p, 1.35);
+            // Sub-bass impact slam + punchy arcade brass horn
+            double slam = Math.sin(2.0 * Math.PI * (125.0 - 75.0 * Math.pow(p, 0.4)) * t) * 14000.0 * Math.exp(-p * 7.5);
+            double horn = (Math.tanh(Math.sin(2.0 * Math.PI * 392.0 * t) * 2.6) * 0.65
+                    + Math.tanh(Math.sin(2.0 * Math.PI * 587.33 * t) * 2.0) * 0.35) * 14500.0 * env;
+            short val = (short) Math.max(-32000, Math.min(32000, slam + horn));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateCountdownGoSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.68f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        double[] chord = { 523.25, 659.25, 783.99, 1046.50 };
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.80 + noise * 0.20;
+
+            // Huge opening detonation + bright victorious arcade power chord
+            double boom = Math.sin(2.0 * Math.PI * (140.0 * Math.pow(0.22, p)) * t) * 16500.0 * Math.exp(-p * 5.2);
+            double blastNoise = (lp * 17000.0 + noise * 5500.0) * Math.exp(-p * 6.5);
+            double chordEnv = Math.min(1.0, p * 28.0) * Math.pow(1.0 - p, 1.15);
+            double brass = 0.0;
+            for (double f : chord) {
+                brass += Math.tanh(Math.sin(2.0 * Math.PI * f * t) * 2.2) * 4600.0;
+            }
+            short val = (short) Math.max(-32000, Math.min(32000, boom + blastNoise + brass * chordEnv));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -1223,6 +1301,17 @@ public class GdxAssets {
         menuBeaconTexture.dispose();
         dashConeTexture.dispose();
         dashTrailTexture.dispose();
+
+        countdown3Texture.dispose();
+        countdown2Texture.dispose();
+        countdown1Texture.dispose();
+        countdownGoTexture.dispose();
+        stageBannerPlateTexture.dispose();
+
+        gameoverPanelTexture.dispose();
+        gameoverBannerTexture.dispose();
+        victoryPanelTexture.dispose();
+        victoryBannerTexture.dispose();
         gameLogoTexture.dispose();
         uiPanelFillTexture.dispose();
         uiPanelBorderTexture.dispose();

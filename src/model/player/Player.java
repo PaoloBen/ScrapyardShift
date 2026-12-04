@@ -267,6 +267,9 @@ public class Player implements Renderable {
     public boolean isDashing() { return dashTimer > 0; }
     public WasteItem getHeldItem() { return heldItem; }
     public void setHeldItem(WasteItem item) {
+        if (item != null && item != this.heldItem) {
+            item.armSmoothTransition();
+        }
         this.heldItem = item;
         syncHeldItemPosition();
     }
