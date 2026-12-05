@@ -5693,515 +5693,156 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void drawPlayerAvatar(Player p, float px, float py, float scale, float cycleTick, Direction renderFacing, float jumpHeight) {
         OperatorCosmetics cos = p.getCosmetics();
-        boolean female = cos.isFemale();
+        int bodyIdx   = cos.isFemale() ? 1 : 0;
         int hairStyle = cos.getHairStyleIndex();
-        int hatStyle = cos.getHatStyleIndex();
+        int hatStyle  = cos.getHatStyleIndex();
         int suitStyle = cos.getSuitStyleIndex();
-        boolean wearingFullHat = (hatStyle <= 3); // Hardhat, Cap, Beanie, Bucket cover top crown
-        boolean sideView = (renderFacing == Direction.LEFT || renderFacing == Direction.RIGHT);
-        boolean facingRight = (renderFacing == Direction.RIGHT);
-        float faceDirX = renderFacing.getDx();
+        int featIdx   = cos.getFaceFeatureIndex();
+        int visorIdx  = cos.getVisorIndex();
 
-        Color skin = toGdxColor(cos.getSkinColor());
-        Color skinShade = new Color(skin.r * 0.80f, skin.g * 0.78f, skin.b * 0.78f, 1f);
-        Color suit = toGdxColor(cos.getSuitColor());
-        Color suitDark = new Color(suit.r * 0.72f, suit.g * 0.72f, suit.b * 0.72f, 1f);
-        Color suitLight = new Color(Math.min(1f, suit.r + 0.16f), Math.min(1f, suit.g + 0.16f), Math.min(1f, suit.b + 0.16f), 1f);
-        Color hair = toGdxColor(cos.getHairColor());
-        Color hairDark = new Color(hair.r * 0.72f, hair.g * 0.72f, hair.b * 0.72f, 1f);
-        Color eyeCol = toGdxColor(cos.getEyeColor());
+        int row = switch (renderFacing) {
+            case DOWN -> 0;
+            case LEFT, RIGHT -> 1;
+            case UP -> 2;
+        };
+        boolean flipX = (renderFacing == Direction.LEFT);
+        boolean sideView = (row == 1);
+
+        Color skinCol   = toGdxColor(cos.getSkinColor());
+        Color skinShade = new Color(skinCol.r * 0.76f, skinCol.g * 0.74f, skinCol.b * 0.74f, 1f);
+        Color suitCol   = toGdxColor(cos.getSuitColor());
+        Color hairCol   = toGdxColor(cos.getHairColor());
+        Color eyeCol    = toGdxColor(cos.getEyeColor());
+        Color hatCol    = toGdxColor(cos.getHardhatColor());
 
         boolean activelyWalking = (cycleTick > 0.01f);
-        float idleBreath = (float) (Math.sin(p.getIdleCycle() + menuAnimTick * 0.4f) * 1.8f * scale);
+        float idleBreath = (float) (Math.sin(p.getIdleCycle() + menuAnimTick * 0.4f) * 1.4f * scale);
         float bob = activelyWalking
-                ? (float) (Math.abs(Math.sin(cycleTick)) * 3.0f * scale) - jumpHeight
+                ? (float) (Math.abs(Math.sin(cycleTick)) * 2.8f * scale) - jumpHeight
                 : idleBreath - jumpHeight;
-        float legSwing = activelyWalking ? (float) (Math.sin(cycleTick) * 4.0f * scale) : 0f;
-        float hairSway = (float) (Math.sin(cycleTick * 0.7f + menuAnimTick * 0.35f) * 1.4f * scale);
+        float swing    = activelyWalking ? (float) (Math.sin(cycleTick) * 3.4f * scale) : 0f;
+        float hairSway = (float) (Math.sin(cycleTick * 0.7f + menuAnimTick * 0.35f) * 1.2f * scale);
 
-        float headW = 26 * scale;
-        float headHalf = headW / 2f;
-        float headLeft = px - headHalf;
+        // Unified 32x32 native frame drawn at exact 2x (64x64) so boots sit cleanly at py + 19*scale
+        float size = 64f * scale;
+        float x0 = px - size / 2f;
+        float baseY = py - 41f * scale;
+        float bodyY = baseY + bob;
 
-        // 1. Ground Shadow
-        drawBox(px - 17 * scale, py + 15 * scale, 34 * scale, 8 * scale, new Color(0f, 0f, 0f, 0.45f), Color.CLEAR);
+        float handLift = (jumpHeight > 1f) ? (-9f * scale) : 0f;
+        float handSwingX = sideView ? (swing * 0.85f) : 0f;
+        float handSwingY = sideView ? 0f : (swing * 0.45f);
 
-        // 2. Back Hair Layer (Long / Ponytail behind body)
-        if (hairStyle == 4 && renderFacing != Direction.UP) { // Long Flowing
-            float longTop = wearingFullHat ? (py - 20.5f * scale) : (py - 28.5f * scale);
-            float longBottom = py + 9.5f * scale;
-            if (!sideView) {
-                drawBox(px - 15.5f * scale + hairSway * 0.25f, longTop + bob, 31 * scale, longBottom - longTop, hairDark, Color.BLACK);
-            } else {
-                float upperBackX = facingRight ? (px - 15.5f * scale) : (px - 2.0f * scale);
-                float lowerBackX = facingRight ? (px - 17.0f * scale) : (px - 2.0f * scale);
-                float splitY = py - 18.0f * scale;
-                if (longTop < splitY) {
-                    drawBox(upperBackX, longTop + bob, 17.5f * scale, (splitY - longTop) + 2.0f * scale, hairDark, Color.BLACK);
-                }
-                drawBox(lowerBackX + hairSway * 0.35f, Math.max(longTop, splitY) + bob,
-                        19.0f * scale, longBottom - Math.max(longTop, splitY), hairDark, Color.BLACK);
-            }
-        } else if (hairStyle == 3 && renderFacing != Direction.UP) { // Ponytail behind head
-            float ptX = (renderFacing == Direction.LEFT) ? (px + 10 * scale)
-                    : (facingRight ? (px - 18.5f * scale) : (px + 8.5f * scale));
-            drawBox(ptX + hairSway * 0.6f, py - 20 * scale + bob, 8.5f * scale, 15.5f * scale, hairDark, Color.BLACK);
-            if (sideView) {
-                float tieX = (renderFacing == Direction.LEFT) ? (px + 9.5f * scale) : (px - 13.5f * scale);
-                drawBox(tieX, py - 19 * scale + bob, 4 * scale, 5 * scale, Color.RED, Color.BLACK);
+        // 1. Ground Shadow (stays flat on the floor)
+        drawSpriteTopDown(assets.playerShadow, x0, baseY, size, size, Color.WHITE, false);
+
+        // 2. Hands (absolutely behind everything when facing backward)
+        if (row == 2) {
+            drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
+            drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+        }
+
+        // 3. Curtain Hair Layer (Long / Ponytail behind feet, head, suit, and eyes)
+        if (row != 2 && hairStyle < assets.playerHairBack.length && assets.playerHairBack[hairStyle] != null) {
+            drawPlayerLayer(assets.playerHairBack[hairStyle][row], x0 + hairSway * 0.45f, bodyY, size, hairCol, flipX);
+            if (hairStyle == 3 && row == 1) {
+                drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }
 
-        // 3. Boots / Legs
-        float bootW = female ? 8.5f * scale : 9.5f * scale;
-        float bootSpread = female ? 10.5f * scale : 11.5f * scale;
-        drawBox(px - bootSpread, py + 12 * scale + legSwing - jumpHeight * 0.5f, bootW, 7 * scale, Color.DARK_GRAY, Color.BLACK);
-        drawBox(px + bootSpread - bootW, py + 12 * scale - legSwing - jumpHeight * 0.5f, bootW, 7 * scale, Color.DARK_GRAY, Color.BLACK);
-
-        // 3.5 Hands (drawn behind torso when facing UP)
-        float handX = faceDirX * 11 * scale;
-        float handY = (jumpHeight > 1f) ? -14 * scale : (renderFacing.getDy() * 7 * scale);
-        float handReach = female ? 15.5f * scale : 17.5f * scale;
-        float handSize = female ? 7.5f * scale : 8.2f * scale;
-        if (renderFacing == Direction.UP) {
-            drawBox(px - handReach + handX, py - 1 * scale + handY + bob - legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
-            drawBox(px + handReach - handSize + handX, py - 1 * scale + handY + bob + legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
-        }
-
-        // 4. Creaseless Two-Pass Body Silhouette + 6 Outfit Variations
-        // Pass 1: Continuous outer black outline (zero internal horizontal crease lines)
-        // Pass 2: Solid inner torso fill + outfit-specific details
-        Color baseFill = (suitStyle == 2) ? new Color(0.18f, 0.21f, 0.25f, 1f) : suit; // Safety Vest wears dark shirt underneath
-        Color lowerFill = (suitStyle == 5) ? new Color(0.19f, 0.24f, 0.32f, 1f)       // T-Shirt wears dark denim/work pants
-                : (suitStyle == 2 ? new Color(0.14f, 0.16f, 0.20f, 1f) : suitDark);
-
-        if (female) {
-            // Pass 1: Outer Silhouette Outline
-            drawBox(px - 13 * scale - 1, py - 7 * scale + bob - 1, 26 * scale + 2, 10 * scale + 2, Color.BLACK, Color.CLEAR);
-            drawBox(px - 11.5f * scale - 1, py + 2 * scale + bob - 1, 23 * scale + 2, 6 * scale + 2, Color.BLACK, Color.CLEAR);
-            drawBox(px - 13.5f * scale - 1, py + 7 * scale + bob - 1, 27 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
-            // Pass 2: Seamless Inner Fill
-            drawBox(px - 13 * scale, py - 7 * scale + bob, 26 * scale, 10 * scale, baseFill, Color.CLEAR);
-            drawBox(px - 11.5f * scale, py + 2 * scale + bob, 23 * scale, 6 * scale, baseFill, Color.CLEAR);
-            drawBox(px - 13.5f * scale, py + 7 * scale + bob, 27 * scale, 8 * scale, (suitStyle == 5 ? lowerFill : baseFill), Color.CLEAR);
-            if (suitStyle != 5) {
-                drawBox(px - 13.5f * scale, py + 12 * scale + bob, 27 * scale, 3 * scale, lowerFill, Color.CLEAR);
-            }
+        // 4. Boots / Feet (behind everything except curtains and back-facing hands)
+        float bootJump = -jumpHeight * 0.55f;
+        if (sideView) {
+            float bootShift = (flipX ? -8f : 8f) * scale;
+            drawPlayerLayer(assets.playerBootLeft[row],  x0 + bootShift - swing * 0.85f, baseY + bootJump, size, Color.WHITE, flipX);
+            drawPlayerLayer(assets.playerBootRight[row], x0 - bootShift + swing * 0.85f, baseY + bootJump, size, Color.WHITE, flipX);
         } else {
-            // Pass 1: Clean Male V-Taper Outer Outline (Broad shoulders -> smooth taper -> trim waist)
-            drawBox(px - 16.5f * scale - 1, py - 8 * scale + bob - 1, 33 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
-            drawBox(px - 14.5f * scale - 1, py - 1 * scale + bob - 1, 29 * scale + 2, 8 * scale + 2, Color.BLACK, Color.CLEAR);
-            drawBox(px - 12.5f * scale - 1, py + 6 * scale + bob - 1, 25 * scale + 2, 9 * scale + 2, Color.BLACK, Color.CLEAR);
-            // Pass 2: Seamless Inner Fill (zero horizontal creases!)
-            drawBox(px - 16.5f * scale, py - 8 * scale + bob, 33 * scale, 8 * scale, baseFill, Color.CLEAR);
-            drawBox(px - 14.5f * scale, py - 1 * scale + bob, 29 * scale, 8 * scale, baseFill, Color.CLEAR);
-            drawBox(px - 12.5f * scale, py + 6 * scale + bob, 25 * scale, 9 * scale, (suitStyle == 5 ? lowerFill : baseFill), Color.CLEAR);
-            if (suitStyle != 5) {
-                drawBox(px - 12.5f * scale, py + 11.5f * scale + bob, 25 * scale, 3.5f * scale, lowerFill, Color.CLEAR);
+            drawPlayerLayer(assets.playerBootLeft[row],  x0, baseY + bootJump + swing * 0.70f, size, Color.WHITE, flipX);
+            drawPlayerLayer(assets.playerBootRight[row], x0, baseY + bootJump - swing * 0.70f, size, Color.WHITE, flipX);
+        }
+
+        // 4.5 Inner / Far Hand (behind body & suit when facing sideways)
+        if (sideView) {
+            drawPlayerLayer(assets.playerHandLeft[row], x0 + handSwingX, bodyY + handLift, size, skinCol, flipX);
+        }
+
+        // 5. Base Body & Head (underneath suit/outfit)
+        drawPlayerLayer(assets.playerBody[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
+        drawPlayerLayer(assets.playerHead[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
+
+        boolean hairUnderSuit = (row == 2 && hairStyle != 3 && hairStyle != 4);
+
+        // 5.5 Back-Facing Hair Underneath Clothes (all styles except Ponytail & Long)
+        if (hairUnderSuit && hairStyle >= 0 && hairStyle < assets.playerHairFront.length && assets.playerHairFront[hairStyle] != null) {
+            drawPlayerLayer(assets.playerHairFront[hairStyle][row], x0, bodyY, size, hairCol, flipX);
+        }
+
+        // 6. Suit / Outfit (above head, and above non-draping hair when facing UP)
+        if (suitStyle >= 0 && suitStyle < assets.playerSuitBase[bodyIdx].length) {
+            drawPlayerLayer(assets.playerSuitBase[bodyIdx][suitStyle][row],   x0, bodyY, size, suitCol, flipX);
+            drawPlayerLayer(assets.playerSuitDetail[bodyIdx][suitStyle][row], x0, bodyY, size, Color.WHITE, flipX);
+        }
+
+        // 7. Front / Draping Hair (above suit/outfit, behind eyes)
+        if (!hairUnderSuit && hairStyle >= 0 && hairStyle < assets.playerHairFront.length && assets.playerHairFront[hairStyle] != null) {
+            drawPlayerLayer(assets.playerHairFront[hairStyle][row], x0, bodyY, size, hairCol, flipX);
+            if (hairStyle == 3 && row == 2) {
+                drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }
 
-        // Outfit-Specific Details (0:Overalls, 1:Work Jacket, 2:Safety Vest, 3:Hoodie, 4:Lab Coat, 5:T-Shirt)
-        float waistW = female ? 23 * scale : 25 * scale;
-        float waistLeft = px - waistW / 2f;
-        float detailShift = faceDirX * (female ? 3.8f : 4.5f) * scale;
-        boolean showFrontDetails = (renderFacing != Direction.UP);
-
-        switch (suitStyle) {
-            case 0 -> { // Overalls (Hi-Vis Straps + Belt + Directional Buckle)
-                Color stripeCol = new Color(0.95f, 0.77f, 0.06f, 1f);
-                float strapOff = female ? 8.5f * scale : 10.0f * scale;
-                float strapW = female ? 3.8f * scale : 4.2f * scale;
-                float strapH = female ? 15.5f * scale : 21.5f * scale;
-                float strapY = female ? (py - 7 * scale) : (py - 8 * scale);
-                drawBox(px - strapOff, strapY + bob, strapW, strapH, stripeCol, Color.BLACK);
-                drawBox(px + strapOff - strapW, strapY + bob, strapW, strapH, stripeCol, Color.BLACK);
-                float beltY = female ? (py + 5 * scale) : (py + 6.5f * scale);
-                drawBox(waistLeft, beltY + bob, waistW, 3.2f * scale, Color.DARK_GRAY, Color.BLACK);
-                if (showFrontDetails) {
-                    drawBox(px - 2.6f * scale + detailShift, beltY - 0.5f * scale + bob, 5.2f * scale, 4.2f * scale, Color.GOLD, Color.BLACK);
-                }
-            }
-            case 1 -> { // Work Jacket (Collar, Center Zipper, Non-Overlapping Chest Pocket & Hem Trim)
-                Color trim = new Color(0.18f, 0.22f, 0.28f, 1f);
-                drawBox(waistLeft, py + 11.5f * scale + bob, waistW, 3.2f * scale, trim, Color.CLEAR);
-                if (showFrontDetails) {
-                    float zipX = px + detailShift * 0.72f;
-                    drawBox(zipX - 1.0f * scale, py - 7.0f * scale + bob, 2.0f * scale, 18.5f * scale, Color.LIGHT_GRAY, Color.BLACK);
-                    // Subtle collar flaps hugging the zipper
-                    drawBox(zipX - 4.4f * scale, py - 5.2f * scale + bob, 3.2f * scale, 2.2f * scale, suitLight, Color.BLACK);
-                    drawBox(zipX + 1.2f * scale, py - 5.2f * scale + bob, 3.2f * scale, 2.2f * scale, suitLight, Color.BLACK);
-                    // Left-chest breast pocket anchored cleanly to the right of the zipper on all front/side angles
-                    float pockW = (renderFacing == Direction.RIGHT) ? 4.2f * scale : 4.8f * scale;
-                    float pockX = zipX + ((renderFacing == Direction.RIGHT) ? 2.2f : 2.6f) * scale;
-                    drawBox(pockX, py - 2.0f * scale + bob, pockW, 4.2f * scale, suitDark, Color.BLACK);
-                } else {
-                    // Back yoke seam
-                    drawBox(px - 11 * scale, py - 2.5f * scale + bob, 22 * scale, 2.0f * scale, suitDark, Color.CLEAR);
-                }
-            }
-            case 2 -> { // Safety Vest (Fitted Sleeveless Hi-Vis Vest + Cohesive Front/Back H-Harness)
-                float vestW = female ? 21.0f * scale : 24.0f * scale;
-                float vestLeft = px - vestW / 2f;
-                float vestTop = female ? (py - 7.0f * scale) : (py - 8.0f * scale);
-                float vestH = (py + 11.5f * scale) - vestTop;
-                Color refl = new Color(0.91f, 0.96f, 0.99f, 1f);
-                Color reflEdge = new Color(0.64f, 0.72f, 0.78f, 1f);
-
-                // Fitted vest body (leaves dark shirt sleeves & work pants visible cleanly)
-                drawBox(vestLeft, vestTop + bob, vestW, vestH, suit, Color.BLACK);
-                drawBox(vestLeft, py + 9.5f * scale + bob, vestW, 2.0f * scale, suitDark, Color.CLEAR);
-
-                // Horizontal reflective waist band (consistent height on all 4 directions)
-                float bandY = py + 5.2f * scale;
-                drawBox(vestLeft, bandY + bob, vestW, 2.6f * scale, refl, Color.CLEAR);
-                drawBox(vestLeft, bandY + 2.6f * scale + bob, vestW, 0.7f * scale, reflEdge, Color.CLEAR);
-
-                if (showFrontDetails) {
-                    float zipX = px + detailShift * 0.72f;
-                    float strapW = 2.4f * scale;
-                    float strapH = (bandY + 2.6f * scale) - vestTop;
-
-                    // Vertical reflective shoulder straps flanking the front zipper
-                    float lStrapX = zipX - (female ? 6.2f : 7.0f) * scale;
-                    float rStrapX = zipX + (female ? 3.8f : 4.6f) * scale;
-                    if (lStrapX >= vestLeft + 0.5f * scale) {
-                        drawBox(lStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
-                    }
-                    if (rStrapX + strapW <= vestLeft + vestW - 0.5f * scale) {
-                        drawBox(rStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
-                    }
-
-                    // V-neck undershirt cutout + front zipper splitting the vest cleanly
-                    drawBox(zipX - 3.0f * scale, vestTop + bob, 6.0f * scale, 4.0f * scale, baseFill, Color.CLEAR);
-                    drawBox(zipX - 1.8f * scale, vestTop + 3.6f * scale + bob, 3.6f * scale, 2.0f * scale, baseFill, Color.CLEAR);
-                    drawBox(zipX - 0.9f * scale, vestTop + bob, 1.8f * scale, vestH, Color.DARK_GRAY, Color.CLEAR);
-                } else {
-                    // Back View: dark collar dip + classic H-pattern vertical & cross reflective strips
-                    drawBox(px - 3.8f * scale, vestTop + bob, 7.6f * scale, 2.0f * scale, baseFill, Color.CLEAR);
-                    float strapW = 2.4f * scale;
-                    float strapH = (bandY + 2.6f * scale) - vestTop;
-                    float lStrapX = px - (female ? 6.4f : 7.2f) * scale;
-                    float rStrapX = px + (female ? 4.0f : 4.8f) * scale;
-                    drawBox(lStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
-                    drawBox(rStrapX, vestTop + bob, strapW, strapH, refl, Color.CLEAR);
-                    // Upper-back reflective cross bar connecting the shoulder straps
-                    drawBox(lStrapX, py - 0.8f * scale + bob, (rStrapX + strapW) - lStrapX, 2.2f * scale, refl, Color.CLEAR);
-                }
-            }
-            case 3 -> { // Streetwear Hoodie (Drawstrings, Kangaroo Pocket, Back Hood Fold)
-                drawBox(waistLeft, py + 12 * scale + bob, waistW, 3.0f * scale, suitDark, Color.CLEAR);
-                if (showFrontDetails) {
-                    // White drawstrings
-                    drawBox(px - 3.2f * scale + detailShift * 0.7f, py - 6.5f * scale + bob, 1.4f * scale, 6.5f * scale, Color.WHITE, Color.CLEAR);
-                    drawBox(px + 1.8f * scale + detailShift * 0.7f, py - 6.5f * scale + bob, 1.4f * scale, 6.5f * scale, Color.WHITE, Color.CLEAR);
-                    // Kangaroo pocket
-                    float pockW = female ? 14 * scale : 15 * scale;
-                    drawBox(px - pockW / 2f + detailShift * 0.45f, py + 4.0f * scale + bob, pockW, 6.5f * scale, suitDark, Color.BLACK);
-                } else {
-                    // Folded hood resting on upper back
-                    drawBox(px - 9.5f * scale, py - 7.5f * scale + bob, 19 * scale, 7.5f * scale, suitLight, Color.BLACK);
-                }
-            }
-            case 4 -> { // Lab / Engineer Coat (Inner Shirt V, Lapels & Buttons)
-                if (showFrontDetails) {
-                    Color innerShirt = new Color(0.16f, 0.22f, 0.30f, 1f);
-                    drawBox(px - 3.6f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 7.2f * scale, 10.5f * scale, innerShirt, Color.CLEAR);
-                    drawBox(px - 5.2f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 2.2f * scale, 10.0f * scale, suitLight, Color.BLACK);
-                    drawBox(px + 3.0f * scale + detailShift * 0.8f, py - 7.2f * scale + bob, 2.2f * scale, 10.0f * scale, suitLight, Color.BLACK);
-                    // Coat buttons
-                    drawBox(px - 1.1f * scale + detailShift * 0.8f, py + 4.8f * scale + bob, 2.2f * scale, 2.2f * scale, Color.DARK_GRAY, Color.CLEAR);
-                    drawBox(px - 1.1f * scale + detailShift * 0.8f, py + 9.2f * scale + bob, 2.2f * scale, 2.2f * scale, Color.DARK_GRAY, Color.CLEAR);
-                } else {
-                    drawBox(px - 10 * scale, py + 4.0f * scale + bob, 20 * scale, 2.6f * scale, suitDark, Color.BLACK);
-                    drawBox(px - 0.8f * scale, py + 6.6f * scale + bob, 1.6f * scale, 7.5f * scale, suitDark, Color.CLEAR);
-                }
-            }
-            case 5 -> { // Casual T-Shirt + Work Pants + Belt
-                if (showFrontDetails) {
-                    drawBox(px - 5.0f * scale + detailShift * 0.6f, py - 7.2f * scale + bob, 10.0f * scale, 2.4f * scale, suitLight, Color.CLEAR);
-                }
-                float beltY = female ? (py + 5.8f * scale) : (py + 6.0f * scale);
-                drawBox(waistLeft, beltY + bob, waistW, 2.8f * scale, Color.DARK_GRAY, Color.BLACK);
-                if (showFrontDetails) {
-                    drawBox(px - 2.3f * scale + detailShift, beltY - 0.4f * scale + bob, 4.6f * scale, 3.6f * scale, Color.LIGHT_GRAY, Color.BLACK);
-                }
-            }
+        // 8. Hat (above suit/outfit & hair, behind eyes)
+        if (hatStyle >= 0 && hatStyle < assets.playerHats.length && assets.playerHats[hatStyle] != null) {
+            drawPlayerLayer(assets.playerHats[hatStyle][row], x0, bodyY, size, hatCol, flipX);
         }
 
-        // 5. Hands (drawn in front of torso when facing DOWN, LEFT, or RIGHT)
-        if (renderFacing != Direction.UP) {
-            drawBox(px - handReach + handX, py - 1 * scale + handY + bob - legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
-            drawBox(px + handReach - handSize + handX, py - 1 * scale + handY + bob + legSwing * 0.5f, handSize, handSize, skin, Color.BLACK);
-        }
-
-        // 6. Neck + Ears (Cleanly uncovered on side views)
-        drawBox(px - 4.2f * scale, py - 8 * scale + bob, 8.4f * scale, 4 * scale, skinShade, Color.CLEAR);
-        if (!sideView) {
-            drawBox(headLeft - 3.2f * scale, py - 17 * scale + bob, 3.8f * scale, 7 * scale, skin, Color.BLACK);
-            drawBox(headLeft + headW - 0.6f * scale, py - 17 * scale + bob, 3.8f * scale, 7 * scale, skin, Color.BLACK);
-            drawBox(headLeft - 2.2f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
-            drawBox(headLeft + headW + 0.4f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
-        } else if (facingRight) {
-            drawBox(headLeft - 2.8f * scale, py - 17 * scale + bob, 4.2f * scale, 7 * scale, skin, Color.BLACK);
-            drawBox(headLeft - 1.6f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
-        } else {
-            drawBox(headLeft + headW - 1.4f * scale, py - 17 * scale + bob, 4.2f * scale, 7 * scale, skin, Color.BLACK);
-            drawBox(headLeft + headW - 0.2f * scale, py - 15.5f * scale + bob, 1.8f * scale, 4 * scale, skinShade, Color.CLEAR);
-        }
-
-        // 7. Head (Top tucks snugly underneath full hats so zero bald corners peek out)
-        float headTop = wearingFullHat ? (py - 21.5f * scale) : (py - 25.0f * scale);
-        float headH = (py - 4.0f * scale) - headTop;
-        drawBox(headLeft, headTop + bob, headW, headH, skin, Color.BLACK);
-        if (female) {
-            drawBox(px - 11 * scale, py - 5 * scale + bob, 22 * scale, 2.5f * scale, skin, Color.CLEAR);
-        }
-
-        // 8. Face, Cute Inward-Focused Eyes (with Blinking!), & Facial Features
-        if (renderFacing != Direction.UP) {
-            float ex = faceDirX * 2.8f * scale;
-            float ey = renderFacing.getDy() * 1.1f * scale;
-            float eyeY = py - 17.0f * scale + ey + bob;
-            float lx = px - 8.6f * scale + ex;
-            float rx = px + 3.0f * scale + ex;
-
+        // 9. Eyes & Facial Features (above hair & hats)
+        if (row != 2) {
             float blinkOffset = (p == controller.getPlayer2()) ? 14.5f : 0f;
-            float blinkPhase = (menuAnimTick + blinkOffset) % 36.0f;
-            boolean blinking = (blinkPhase > 34.4f);
-
+            boolean blinking = ((menuAnimTick + blinkOffset) % 36.0f) > 34.4f;
             if (blinking) {
-                drawBox(lx, eyeY + 3.2f * scale, 5.6f * scale, 1.8f * scale, Color.BLACK, Color.CLEAR);
-                drawBox(rx, eyeY + 3.2f * scale, 5.6f * scale, 1.8f * scale, Color.BLACK, Color.CLEAR);
-                if (female) {
-                    drawBox(lx - 2.2f * scale, eyeY + 2.2f * scale, 2.4f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(rx + 5.4f * scale, eyeY + 2.2f * scale, 2.4f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(lx - 2.8f * scale, eyeY + 1.4f * scale, 1.6f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(rx + 6.8f * scale, eyeY + 1.4f * scale, 1.6f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
-                }
+                drawPlayerLayer(assets.playerEyesBlink[bodyIdx][row], x0, bodyY, size, Color.WHITE, flipX);
             } else {
-                // Big cute chibi eyes angled INWARD (sclera on outer edges, irises hugging center)
-                drawBox(lx, eyeY, 5.6f * scale, 6.0f * scale, Color.WHITE, Color.BLACK);
-                drawBox(rx, eyeY, 5.6f * scale, 6.0f * scale, Color.WHITE, Color.BLACK);
-                drawBox(lx, eyeY, 5.6f * scale, 0.9f * scale, Color.BLACK, Color.CLEAR);
-                drawBox(rx, eyeY, 5.6f * scale, 0.9f * scale, Color.BLACK, Color.CLEAR);
-
-                float lIrisX = lx + (facingRight ? 1.5f : (renderFacing == Direction.LEFT ? 1.0f : 1.4f)) * scale;
-                float rIrisX = rx + (facingRight ? 0.6f : (renderFacing == Direction.LEFT ? 0.1f : 0.2f)) * scale;
-                drawBox(lIrisX, eyeY + 0.8f * scale, 4.0f * scale, 4.9f * scale, eyeCol, Color.CLEAR);
-                drawBox(rIrisX, eyeY + 0.8f * scale, 4.0f * scale, 4.9f * scale, eyeCol, Color.CLEAR);
-
-                // Deep expressive pupils hugging slightly inward
-                drawBox(lIrisX + 0.9f * scale, eyeY + 1.6f * scale, 2.5f * scale, 3.1f * scale, Color.BLACK, Color.CLEAR);
-                drawBox(rIrisX + 0.6f * scale, eyeY + 1.6f * scale, 2.5f * scale, 3.1f * scale, Color.BLACK, Color.CLEAR);
-
-                // Symmetrical inner glossy catchlights (keeps gaze cleanly focused inward)
-                drawBox(lIrisX + 2.1f * scale, eyeY + 1.0f * scale, 1.4f * scale, 1.4f * scale, Color.WHITE, Color.CLEAR);
-                drawBox(rIrisX + 0.5f * scale, eyeY + 1.0f * scale, 1.4f * scale, 1.4f * scale, Color.WHITE, Color.CLEAR);
-
-                if (female) {
-                    // Thicker upper lash line + 2-tier winged eyelashes
-                    drawBox(lx - 1.2f * scale, eyeY - 0.8f * scale, 6.8f * scale, 1.6f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(rx,                eyeY - 0.8f * scale, 6.8f * scale, 1.6f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(lx - 2.6f * scale, eyeY - 1.5f * scale, 2.2f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(rx + 6.0f * scale, eyeY - 1.5f * scale, 2.2f * scale, 1.4f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(lx - 2.0f * scale, eyeY + 1.0f * scale, 2.0f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
-                    drawBox(rx + 5.6f * scale, eyeY + 1.0f * scale, 2.0f * scale, 1.2f * scale, Color.BLACK, Color.CLEAR);
-                }
+                drawPlayerLayer(assets.playerEyesOpen[bodyIdx][row], x0, bodyY, size, Color.WHITE, flipX);
+                drawPlayerLayer(assets.playerEyesIris[row],          x0, bodyY, size, eyeCol, flipX);
+                drawPlayerLayer(assets.playerEyesShine[row],         x0, bodyY, size, Color.WHITE, flipX);
             }
 
-            // Facial Features (0:Clean, 1:Blush, 2:Freckles, 3:Mustache, 4:Full Beard, 5:Bandage, 6:Brows)
-            int feat = cos.getFaceFeatureIndex();
-            switch (feat) {
-                case 1 -> {
-                    Color blush = new Color(0.96f, 0.45f, 0.52f, 0.72f);
-                    drawBox(px - 10.2f * scale + ex, eyeY + 6.6f * scale, 4.2f * scale, 2.4f * scale, blush, Color.CLEAR);
-                    drawBox(px + 6.0f * scale + ex, eyeY + 6.6f * scale, 4.2f * scale, 2.4f * scale, blush, Color.CLEAR);
-                }
-                case 2 -> {
-                    drawBox(px - 9.2f * scale + ex, eyeY + 6.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
-                    drawBox(px - 6.8f * scale + ex, eyeY + 7.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
-                    drawBox(px + 5.8f * scale + ex, eyeY + 7.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
-                    drawBox(px + 8.0f * scale + ex, eyeY + 6.6f * scale, 1.4f * scale, 1.4f * scale, skinShade, Color.CLEAR);
-                }
-                case 3 -> {
-                    drawBox(px - 5.2f * scale + ex, eyeY + 7.8f * scale, 10.4f * scale, 2.8f * scale, hairDark, Color.BLACK);
-                }
-                case 4 -> {
-                    drawBox(px - 11.2f * scale + ex * 0.4f, eyeY + 7.4f * scale, 22.4f * scale, 5.8f * scale, hairDark, Color.BLACK);
-                    drawBox(px - 3.8f * scale + ex, eyeY + 8.6f * scale, 7.6f * scale, 1.8f * scale, skinShade, Color.CLEAR);
-                }
-                case 5 -> {
-                    drawBox(px + 4.2f * scale + ex, eyeY + 6.4f * scale, 6.2f * scale, 3.0f * scale, new Color(0.96f, 0.88f, 0.74f, 1f), Color.BLACK);
-                    drawBox(px + 6.4f * scale + ex, eyeY + 6.9f * scale, 2.0f * scale, 2.0f * scale, Color.WHITE, Color.CLEAR);
-                }
-                case 6 -> {
-                    drawBox(lx - 0.3f * scale, eyeY - 2.3f * scale, 6.0f * scale, 1.8f * scale, hairDark, Color.CLEAR);
-                    drawBox(rx - 0.1f * scale, eyeY - 2.3f * scale, 6.0f * scale, 1.8f * scale, hairDark, Color.CLEAR);
-                }
+            if (featIdx > 0 && featIdx < assets.playerFaceFeatures.length && assets.playerFaceFeatures[featIdx] != null) {
+                Color featTint = switch (featIdx) {
+                    case 2 -> skinShade;
+                    case 3, 4, 6 -> hairCol;
+                    default -> Color.WHITE;
+                };
+                drawPlayerLayer(assets.playerFaceFeatures[featIdx][row], x0, bodyY, size, featTint, flipX);
             }
         }
 
-        // 9. Hair Layer (No sudden sideburns on short cuts, clean Middle Part back view, 7 = Bald)
-        if (hairStyle != 7) {
-            if (renderFacing == Direction.UP) {
-                float backTop = wearingFullHat ? (py - 21.5f * scale) : (py - 28.5f * scale);
-                if (!wearingFullHat) {
-                    if (hairStyle == 1) { // Spiky crown from behind
-                        drawBox(px - 10.5f * scale, py - 33 * scale + bob, 5 * scale, 5.5f * scale, hair, Color.BLACK);
-                        drawBox(px - 2.8f * scale, py - 35 * scale + bob, 5.6f * scale, 7.5f * scale, hair, Color.BLACK);
-                        drawBox(px + 5.5f * scale, py - 33 * scale + bob, 5 * scale, 5.5f * scale, hair, Color.BLACK);
-                    } else if (hairStyle == 5) { // Curly afro volume from behind
-                        drawBox(px - (headHalf + 3 * scale), py - 33 * scale + bob, headW + 6 * scale, 14 * scale, hair, Color.BLACK);
-                        drawBox(px - (headHalf - 1 * scale), py - 36 * scale + bob, headW - 2 * scale, 5 * scale, hair, Color.BLACK);
-                    }
-                }
-                drawBox(headLeft - 0.5f * scale, backTop + bob, headW + 1 * scale, (py - 6.0f * scale) - backTop, hair, Color.BLACK);
-
-                switch (hairStyle) {
-                    case 1 -> { // Spiky nape tufts
-                        drawBox(px - 10 * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.2f * scale, hairDark, Color.BLACK);
-                        drawBox(px - 2.2f * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.8f * scale, hairDark, Color.BLACK);
-                        drawBox(px + 5.5f * scale, py - 8.5f * scale + bob, 4.5f * scale, 4.2f * scale, hairDark, Color.BLACK);
-                    }
-                    case 3 -> { // Ponytail in back
-                        drawBox(px - 4 * scale, py - 15 * scale + bob, 8 * scale, 4 * scale, Color.RED, Color.BLACK);
-                        drawBox(px - 5 * scale + hairSway * 0.5f, py - 11 * scale + bob, 10 * scale, 14.5f * scale, hairDark, Color.BLACK);
-                    }
-                    case 4 -> { // Long flowing back curtain
-                        float longBackTop = wearingFullHat ? (py - 20.5f * scale) : (py - 28.5f * scale);
-                        drawBox(px - 15.5f * scale + hairSway * 0.3f, longBackTop + bob, 31 * scale, (py + 9.5f * scale) - longBackTop, hair, Color.BLACK);
-                        drawBox(px - 12 * scale + hairSway * 0.3f, py - 7 * scale + bob, 24 * scale, 2.5f * scale, hairDark, Color.CLEAR);
-                    }
-                    case 5 -> { // Curly side puffs from behind
-                        drawBox(headLeft - 3.0f * scale, py - 21 * scale + bob, 5.5f * scale, 12 * scale, hair, Color.BLACK);
-                        drawBox(headLeft + headW - 2.5f * scale, py - 21 * scale + bob, 5.5f * scale, 12 * scale, hair, Color.BLACK);
-                    }
-                    case 6 -> { // Clean Middle Part back (no mullet!)
-                        if (!wearingFullHat) {
-                            drawBox(px - 0.7f * scale, py - 28.0f * scale + bob, 1.4f * scale, 6 * scale, hairDark, Color.CLEAR);
-                        }
-                        drawBox(headLeft + 1.5f * scale, py - 8.5f * scale + bob, headW - 3.0f * scale, 2.4f * scale, hairDark, Color.CLEAR);
-                    }
-                }
-            } else {
-                float hairTop = wearingFullHat ? (py - 21.5f * scale) : (py - 25.0f * scale);
-                float crownShift = -faceDirX * 1.5f * scale;
-
-                // Top crown (when not hidden under a full hat)
-                if (!wearingFullHat) {
-                    if (hairStyle == 1) { // Spiky
-                        drawBox(headLeft, py - 29 * scale + bob, headW, 6.5f * scale, hair, Color.BLACK);
-                        float sp = faceDirX * 1.8f * scale;
-                        drawBox(px - 10.5f * scale + sp, py - 33 * scale + bob, 5 * scale, 5 * scale, hair, Color.BLACK);
-                        drawBox(px - 2.5f * scale + sp, py - 35 * scale + bob, 5.5f * scale, 7 * scale, hair, Color.BLACK);
-                        drawBox(px + 5.5f * scale + sp, py - 33 * scale + bob, 5 * scale, 5 * scale, hair, Color.BLACK);
-                    } else if (hairStyle == 5) { // Curly Afro
-                        drawBox(px - (headHalf + 3 * scale) + crownShift, py - 33 * scale + bob, headW + 6 * scale, 13 * scale, hair, Color.BLACK);
-                        drawBox(px - (headHalf - 1 * scale) + crownShift, py - 36 * scale + bob, headW - 2 * scale, 5 * scale, hair, Color.BLACK);
-                    } else if (hairStyle == 6) { // Middle Part crown
-                        drawBox(headLeft - 0.8f * scale, py - 28.8f * scale + bob, headW + 1.6f * scale, 6.8f * scale, hair, Color.BLACK);
-                        float partX = px + faceDirX * 2.5f * scale;
-                        drawBox(partX - 0.8f * scale, py - 28.5f * scale + bob, 1.6f * scale, 4.5f * scale, hairDark, Color.CLEAR);
-                    } else {
-                        drawBox(headLeft - 0.5f * scale, py - 28.5f * scale + bob, headW + 1 * scale, 6.5f * scale, hair, Color.BLACK);
-                    }
-                }
-
-                // Side-view back wrap: short cuts stay cleanly ABOVE the ear; only long/ponytail/curly drop lower
-                if (sideView) {
-                    boolean longBackStyle = (hairStyle == 3 || hairStyle == 4 || hairStyle == 5);
-                    float upperW = longBackStyle ? 7.5f * scale : 5.5f * scale;
-                    float upperH = Math.max(3.5f * scale, (py - 17.2f * scale) - hairTop);
-                    float upperX = facingRight ? headLeft : (headLeft + headW - upperW);
-                    drawBox(upperX, hairTop + bob, upperW, upperH, hair, Color.CLEAR);
-                    if (longBackStyle) {
-                        float lowerW = (hairStyle == 4) ? 5.2f * scale : 4.2f * scale;
-                        float lowerH = (hairStyle == 4) ? 14.0f * scale : 9.5f * scale;
-                        float lowerX = facingRight ? headLeft : (headLeft + headW - lowerW);
-                        drawBox(lowerX, py - 17.2f * scale + bob, lowerW, lowerH, hairDark, Color.CLEAR);
-                    }
-                }
-
-                // Forehead bangs & framing strands
-                switch (hairStyle) {
-                    case 0 -> { // Short Crop
-                        drawBox(headLeft, hairTop + bob, headW, 3.8f * scale, hair, Color.CLEAR);
-                        if (!sideView) {
-                            drawBox(headLeft, hairTop + 3.2f * scale + bob, 2.4f * scale, 3.5f * scale, hairDark, Color.CLEAR);
-                            drawBox(headLeft + headW - 2.4f * scale, hairTop + 3.2f * scale + bob, 2.4f * scale, 3.5f * scale, hairDark, Color.CLEAR);
-                        }
-                    }
-                    case 1 -> { // Spiky Bangs
-                        drawBox(headLeft, hairTop + bob, headW, 3.0f * scale, hair, Color.CLEAR);
-                        float sx = faceDirX * 2.0f * scale;
-                        drawBox(px - 10.5f * scale + sx, hairTop + 1.5f * scale + bob, 5.5f * scale, 4.0f * scale, hair, Color.BLACK);
-                        drawBox(px - 2.5f * scale + sx, hairTop + 1.5f * scale + bob, 5.2f * scale, 5.0f * scale, hair, Color.BLACK);
-                        drawBox(px + 5.0f * scale + sx, hairTop + 1.5f * scale + bob, 5.5f * scale, 4.0f * scale, hair, Color.BLACK);
-                    }
-                    case 2 -> { // Side Sweep
-                        float sweepW = headW * 0.85f;
-                        float sweepX = (renderFacing == Direction.LEFT) ? (headLeft + headW - sweepW) : headLeft;
-                        float dropX = (renderFacing == Direction.LEFT) ? (headLeft + headW - 7.5f * scale) : headLeft;
-                        drawBox(sweepX, hairTop + bob, sweepW, 4.4f * scale, hair, Color.CLEAR);
-                        drawBox(dropX, hairTop + 3.2f * scale + bob, 7.5f * scale, 3.4f * scale, hairDark, Color.CLEAR);
-                    }
-                    case 3, 4 -> { // Ponytail / Long Front Framing Strands
-                        drawBox(headLeft, hairTop + bob, headW, 4.2f * scale, hair, Color.CLEAR);
-                        float strandH = (hairStyle == 4 ? 17.0f : 9.0f) * scale;
-                        if (!sideView) {
-                            drawBox(headLeft - 1.2f * scale, hairTop + 3.5f * scale + bob, 3.0f * scale, strandH, hair, Color.BLACK);
-                            drawBox(headLeft + headW - 1.8f * scale, hairTop + 3.5f * scale + bob, 3.0f * scale, strandH, hair, Color.BLACK);
-                        } else {
-                            float frontX = facingRight ? (headLeft + headW - 1.6f * scale) : (headLeft - 0.2f * scale);
-                            drawBox(frontX, hairTop + 3.5f * scale + bob, 1.8f * scale, strandH * 0.65f, hair, Color.CLEAR);
-                        }
-                    }
-                    case 5 -> { // Curly Side Puffs
-                        drawBox(headLeft, hairTop + bob, headW, 4.2f * scale, hair, Color.CLEAR);
-                        if (!sideView) {
-                            drawBox(headLeft - 2.5f * scale, hairTop + 1.5f * scale + bob, 5.0f * scale, 9.0f * scale, hair, Color.BLACK);
-                            drawBox(headLeft + headW - 2.5f * scale, hairTop + 1.5f * scale + bob, 5.0f * scale, 9.0f * scale, hair, Color.BLACK);
-                        } else {
-                            float puffX = facingRight ? (headLeft - 3.0f * scale) : (headLeft + headW - 4.0f * scale);
-                            drawBox(puffX, hairTop + 1.0f * scale + bob, 7.0f * scale, 13.5f * scale, hair, Color.BLACK);
-                        }
-                    }
-                    case 6 -> { // Middle Part Curtain Bangs (clean over brow, zero sideburns)
-                        if (!sideView) {
-                            drawBox(headLeft - 0.5f * scale, hairTop + bob, headHalf - 0.7f * scale, 4.4f * scale, hair, Color.CLEAR);
-                            drawBox(px + 1.2f * scale, hairTop + bob, headHalf - 0.7f * scale, 4.4f * scale, hair, Color.CLEAR);
-                            drawBox(headLeft - 0.6f * scale, hairTop + 3.2f * scale + bob, 4.6f * scale, 5.2f * scale, hair, Color.BLACK);
-                            drawBox(headLeft + headW - 4.0f * scale, hairTop + 3.2f * scale + bob, 4.6f * scale, 5.2f * scale, hair, Color.BLACK);
-                        } else {
-                            drawBox(headLeft, hairTop + bob, headW, 3.6f * scale, hair, Color.CLEAR);
-                            float swoopX = facingRight ? (headLeft + headW - 6.8f * scale) : (headLeft - 0.4f * scale);
-                            drawBox(swoopX, hairTop + 2.6f * scale + bob, 7.2f * scale, 4.0f * scale, hair, Color.BLACK);
-                        }
-                    }
-                }
-            }
+        // 10. Eyewear (above eyes; keeps back straps visible on UP)
+        if (visorIdx >= 0 && visorIdx < assets.playerEyewear.length && assets.playerEyewear[visorIdx] != null) {
+            drawPlayerLayer(assets.playerEyewear[visorIdx][row], x0, bodyY, size, Color.WHITE, flipX);
         }
 
-        // 10. Pixel-Art Eyewear Sprite (Real Shades, Safety Goggles, Cyber Visor, Round Glasses)
-        if (renderFacing != Direction.UP) {
-            Texture eyeTex = assets.getEyewearSprite(cos.getVisorIndex());
-            if (eyeTex != null) {
-                float ex = faceDirX * 2.4f * scale;
-                float ey = renderFacing.getDy() * 1.1f * scale;
-                drawSpriteTopDown(eyeTex, px - 12 * scale + ex, py - 18.8f * scale + ey + bob,
-                        24 * scale, 10 * scale, Color.WHITE, false);
-            }
+        // 11. Hands (above every part of the player when facing Front or Side)
+        if (row == 0) {
+            drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
+            drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+        } else if (sideView) {
+            drawPlayerLayer(assets.playerHandRight[row], x0 - handSwingX, bodyY + handLift, size, skinCol, flipX);
         }
+    }
 
-        // 11. Pixel-Art Hat Sprite (Covers head corners cleanly, flips direction on Cap!)
-        Texture hatTex = assets.getHatSprite(hatStyle);
-        if (hatTex != null) {
-            boolean flipHat = (renderFacing == Direction.LEFT);
-            float hatW = 42 * scale;
-            drawSpriteTopDown(hatTex, px - hatW / 2f, py - 37.5f * scale + bob,
-                    hatW, 22 * scale, toGdxColor(cos.getHardhatColor()), flipHat);
+    private void drawPlayerLayer(com.badlogic.gdx.graphics.g2d.TextureRegion reg,
+                                 float topDownX, float topDownY, float size, Color tint, boolean flipX) {
+        if (reg == null) return;
+        float gdxY = V_HEIGHT - topDownY - size;
+        batch.setColor(tint);
+        if (flipX) {
+            batch.draw(reg, topDownX + size, gdxY, -size, size);
+        } else {
+            batch.draw(reg, topDownX, gdxY, size, size);
         }
+        batch.setColor(Color.WHITE);
     }
 
     private void drawTiledTexture(Texture tex, float topDownX, float topDownY, float w, float h, float scrollU, float scrollV) {

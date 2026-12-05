@@ -118,8 +118,24 @@ public class GdxAssets {
     private final Map<String, Texture> itemSprites = new HashMap<>();
     private final Map<model.station.StationType, Texture> stationSprites = new java.util.EnumMap<>(model.station.StationType.class);
     private final Map<model.item.BinType, Texture[]> baySprites = new java.util.EnumMap<>(model.item.BinType.class);
-    private final Texture[] hatSprites = new Texture[5];
-    private final Texture[] eyewearSprites = new Texture[4];
+    // Unified 48x144 (3-row: Front / Side-Right / Back) editable player paper-doll sprites
+    private final java.util.List<Texture> playerPartTextures = new java.util.ArrayList<>();
+    public Texture playerShadow;
+    public TextureRegion[][] playerHead = new TextureRegion[2][];
+    public TextureRegion[][] playerBody = new TextureRegion[2][];
+    public TextureRegion[] playerHandLeft, playerHandRight;
+    public TextureRegion[] playerBootLeft, playerBootRight;
+    public TextureRegion[][] playerEyesOpen = new TextureRegion[2][];
+    public TextureRegion[][] playerEyesBlink = new TextureRegion[2][];
+    public TextureRegion[] playerEyesIris, playerEyesShine;
+    public TextureRegion[][] playerFaceFeatures = new TextureRegion[7][];
+    public TextureRegion[][] playerHairFront = new TextureRegion[7][];
+    public TextureRegion[][] playerHairBack = new TextureRegion[7][];
+    public TextureRegion[] playerPonytailTie;
+    public TextureRegion[][][] playerSuitBase = new TextureRegion[2][6][];
+    public TextureRegion[][][] playerSuitDetail = new TextureRegion[2][6][];
+    public TextureRegion[][] playerEyewear = new TextureRegion[4][];
+    public TextureRegion[][] playerHats = new TextureRegion[5][];
 
     public Sound sfxGrab;
     public Sound sfxThrow;
@@ -493,194 +509,81 @@ public class GdxAssets {
         return itemSprites.getOrDefault(tag, whitePixel);
     }
 
-    public Texture getHatSprite(int styleIdx) {
-        return (styleIdx >= 0 && styleIdx < hatSprites.length) ? hatSprites[styleIdx] : null;
-    }
-
-    public Texture getEyewearSprite(int visorIdx) {
-        return (visorIdx >= 0 && visorIdx < eyewearSprites.length) ? eyewearSprites[visorIdx] : null;
+    private TextureRegion[] loadPlayerPartSheet(String subPath, PixelArtGenerator.PixmapBuilder builder) {
+        Texture tex = PixelArtGenerator.loadOrCreate("player/parts/" + subPath, builder);
+        playerPartTextures.add(tex);
+        if (tex.getHeight() >= tex.getWidth() * 2) {
+            int rowH = tex.getHeight() / 3;
+            return new TextureRegion[]{
+                    new TextureRegion(tex, 0, 0, tex.getWidth(), rowH),
+                    new TextureRegion(tex, 0, rowH, tex.getWidth(), rowH),
+                    new TextureRegion(tex, 0, rowH * 2, tex.getWidth(), rowH)
+            };
+        }
+        TextureRegion single = new TextureRegion(tex);
+        return new TextureRegion[]{ single, single, single };
     }
 
     private void buildCosmeticSprites() {
-        FileHandle cosDir = Gdx.files.local("src/assets/player/cosmetics");
-        if (!cosDir.exists()) cosDir.mkdirs();
+        playerShadow = PixelArtGenerator.loadOrCreate("player/parts/base/shadow.png", PlayerSpriteGenerator::buildShadow);
+        playerPartTextures.add(playerShadow);
 
-        hatSprites[0] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_hardhat.png", this::buildHardhatPixmap);
-        hatSprites[1] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_cap.png",     this::buildCapPixmap);
-        hatSprites[2] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_beanie.png",  this::buildBeaniePixmap);
-        hatSprites[3] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_bucket.png",  this::buildBucketHatPixmap);
-        hatSprites[4] = PixelArtGenerator.loadOrCreate("player/cosmetics/hat_bandana.png", this::buildBandanaPixmap);
+        String[] bodies = { "male", "female" };
+        for (int b = 0; b < 2; b++) {
+            final boolean female = (b == 1);
+            playerHead[b]      = loadPlayerPartSheet("base/head_" + bodies[b] + ".png", () -> PlayerSpriteGenerator.buildHead(female));
+            playerBody[b]      = loadPlayerPartSheet("base/body_" + bodies[b] + ".png", () -> PlayerSpriteGenerator.buildBody(female));
+            playerEyesOpen[b]  = loadPlayerPartSheet("eyes/eyes_" + bodies[b] + "_open.png",  () -> PlayerSpriteGenerator.buildEyesOpen(female));
+            playerEyesBlink[b] = loadPlayerPartSheet("eyes/eyes_" + bodies[b] + "_blink.png", () -> PlayerSpriteGenerator.buildEyesBlink(female));
+        }
 
-        eyewearSprites[0] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_shades.png",  this::buildShadesPixmap);
-        eyewearSprites[1] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_goggles.png", this::buildGogglesPixmap);
-        eyewearSprites[2] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_cyber.png",   this::buildCyberVisorPixmap);
-        eyewearSprites[3] = PixelArtGenerator.loadOrCreate("player/cosmetics/eyewear_glasses.png", this::buildRoundGlassesPixmap);
-    }
+        playerHandLeft  = loadPlayerPartSheet("base/hand_left.png",  () -> PlayerSpriteGenerator.buildHand(false));
+        playerHandRight = loadPlayerPartSheet("base/hand_right.png", () -> PlayerSpriteGenerator.buildHand(true));
+        playerBootLeft  = loadPlayerPartSheet("base/boot_left.png",  () -> PlayerSpriteGenerator.buildBoot(false));
+        playerBootRight = loadPlayerPartSheet("base/boot_right.png", () -> PlayerSpriteGenerator.buildBoot(true));
 
-    private Pixmap buildHardhatPixmap() {
-        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
-        Color out = Color.BLACK, base = new Color(0.88f, 0.88f, 0.88f, 1f),
-                hi = Color.WHITE, sh = new Color(0.68f, 0.68f, 0.68f, 1f);
-        // Rounded dome outline + body
-        pm.setColor(out);  pm.fillRectangle(10, 4, 20, 2); pm.fillRectangle(7, 6, 26, 9);
-        pm.setColor(base); pm.fillRectangle(11, 5, 18, 2); pm.fillRectangle(8, 7, 24, 8);
-        pm.setColor(sh);   pm.fillRectangle(8, 12, 24, 3);
-        // Central safety crest ridge
-        pm.setColor(out);  pm.fillRectangle(16, 2, 8, 12);
-        pm.setColor(hi);   pm.fillRectangle(17, 3, 6, 11);
-        // Wide safety brim
-        pm.setColor(out);  pm.fillRectangle(3, 14, 34, 5);
-        pm.setColor(hi);   pm.fillRectangle(4, 15, 32, 2);
-        pm.setColor(sh);   pm.fillRectangle(4, 17, 32, 1);
-        return pm;
-    }
+        playerEyesIris  = loadPlayerPartSheet("eyes/eyes_iris.png",  PlayerSpriteGenerator::buildEyesIris);
+        playerEyesShine = loadPlayerPartSheet("eyes/eyes_shine.png", PlayerSpriteGenerator::buildEyesShine);
 
-    private Pixmap buildCapPixmap() {
-        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
-        Color out = Color.BLACK, base = new Color(0.90f, 0.90f, 0.90f, 1f),
-                hi = Color.WHITE, sh = new Color(0.65f, 0.65f, 0.65f, 1f);
-        // Crown + top button
-        pm.setColor(out);  pm.fillRectangle(17, 4, 4, 2);
-        pm.setColor(out);  pm.fillRectangle(9, 6, 20, 2); pm.fillRectangle(7, 8, 24, 8);
-        pm.setColor(base); pm.fillRectangle(10, 7, 18, 2); pm.fillRectangle(8, 9, 22, 6);
-        pm.setColor(hi);   pm.fillRectangle(19, 8, 9, 6); // Front panel highlight
-        pm.setColor(sh);   pm.fillRectangle(8, 13, 22, 2);
-        // Extended curved bill pointing right (flips automatically when facing left)
-        pm.setColor(out);  pm.fillRectangle(7, 14, 31, 4); pm.fillRectangle(26, 17, 11, 2);
-        pm.setColor(sh);   pm.fillRectangle(8, 15, 29, 2);
-        pm.setColor(hi);   pm.fillRectangle(22, 15, 13, 1);
-        return pm;
-    }
+        String[] faceNames = { null, "blush", "freckles", "mustache", "beard", "bandage", "brows" };
+        for (int f = 1; f < faceNames.length; f++) {
+            final int fi = f;
+            playerFaceFeatures[f] = loadPlayerPartSheet("face/face_" + faceNames[f] + ".png", () -> PlayerSpriteGenerator.buildFaceFeature(fi));
+        }
 
-    private Pixmap buildBeaniePixmap() {
-        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
-        Color out = Color.BLACK, base = new Color(0.86f, 0.86f, 0.86f, 1f),
-                hi = Color.WHITE, sh = new Color(0.62f, 0.62f, 0.62f, 1f);
-        // Top pom-pom
-        pm.setColor(out);  pm.fillRectangle(17, 1, 6, 5);
-        pm.setColor(hi);   pm.fillRectangle(18, 2, 4, 3);
-        // Knit dome
-        pm.setColor(out);  pm.fillRectangle(10, 5, 20, 2); pm.fillRectangle(7, 7, 26, 7);
-        pm.setColor(base); pm.fillRectangle(11, 6, 18, 2); pm.fillRectangle(8, 8, 24, 6);
-        // Ribbed knit stripes
-        pm.setColor(sh);
-        for (int rx = 10; rx <= 28; rx += 4) pm.fillRectangle(rx, 7, 1, 7);
-        // Thick folded cuff
-        pm.setColor(out);  pm.fillRectangle(6, 13, 28, 6);
-        pm.setColor(hi);   pm.fillRectangle(7, 14, 26, 4);
-        pm.setColor(sh);
-        for (int rx = 9; rx <= 30; rx += 3) pm.fillRectangle(rx, 14, 1, 4);
-        return pm;
-    }
+        String[] hairNames = { "short", "spiky", "sweep", "ponytail", "long", "curly", "part" };
+        for (int h = 0; h < hairNames.length; h++) {
+            final int hi = h;
+            playerHairFront[h] = loadPlayerPartSheet("hair/hair_" + hairNames[h] + ".png", () -> PlayerSpriteGenerator.buildHairFront(hi));
+            if (h == 3 || h == 4) {
+                playerHairBack[h] = loadPlayerPartSheet("hair/hair_" + hairNames[h] + "_back.png", () -> PlayerSpriteGenerator.buildHairBack(hi));
+            }
+        }
+        playerPonytailTie = loadPlayerPartSheet("hair/hair_ponytail_tie.png", PlayerSpriteGenerator::buildHairPonytailTie);
 
-    private Pixmap buildBucketHatPixmap() {
-        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
-        Color out = Color.BLACK, base = new Color(0.88f, 0.88f, 0.88f, 1f),
-                hi = Color.WHITE, sh = new Color(0.60f, 0.60f, 0.60f, 1f);
-        // Flat-top tapered crown
-        pm.setColor(out);  pm.fillRectangle(10, 4, 20, 10); pm.fillRectangle(8, 8, 24, 6);
-        pm.setColor(base); pm.fillRectangle(11, 5, 18, 8);  pm.fillRectangle(9, 9, 22, 4);
-        pm.setColor(hi);   pm.fillRectangle(11, 5, 18, 2);
-        // Hatband stripe
-        pm.setColor(sh);   pm.fillRectangle(9, 11, 22, 2);
-        // Wide sloping brim
-        pm.setColor(out);  pm.fillRectangle(4, 13, 32, 4); pm.fillRectangle(2, 16, 36, 3);
-        pm.setColor(base); pm.fillRectangle(5, 14, 30, 2); pm.fillRectangle(3, 17, 34, 1);
-        return pm;
-    }
+        String[] suitNames = { "overalls", "jacket", "vest", "hoodie", "labcoat", "tshirt" };
+        for (int b = 0; b < 2; b++) {
+            final boolean female = (b == 1);
+            for (int s = 0; s < suitNames.length; s++) {
+                final int si = s;
+                playerSuitBase[b][s]   = loadPlayerPartSheet("suits/suit_" + bodies[b] + "_" + suitNames[s] + ".png",
+                        () -> PlayerSpriteGenerator.buildSuitBase(female, si));
+                playerSuitDetail[b][s] = loadPlayerPartSheet("suits/suit_" + bodies[b] + "_" + suitNames[s] + "_detail.png",
+                        () -> PlayerSpriteGenerator.buildSuitDetail(female, si));
+            }
+        }
 
-    private Pixmap buildBandanaPixmap() {
-        Pixmap pm = new Pixmap(40, 22, Pixmap.Format.RGBA8888);
-        Color out = Color.BLACK, base = new Color(0.92f, 0.92f, 0.92f, 1f),
-                hi = Color.WHITE, sh = new Color(0.62f, 0.62f, 0.62f, 1f);
-        // Forehead wrap strip (leaves top hair visible!)
-        pm.setColor(out);  pm.fillRectangle(6, 12, 28, 7);
-        pm.setColor(base); pm.fillRectangle(7, 13, 26, 5);
-        pm.setColor(hi);   pm.fillRectangle(7, 13, 26, 1);
-        pm.setColor(sh);   pm.fillRectangle(7, 17, 26, 1);
-        // Side knot + trailing cloth tails
-        pm.setColor(out);  pm.fillRectangle(33, 12, 4, 4); pm.fillRectangle(35, 15, 4, 5);
-        pm.setColor(base); pm.fillRectangle(34, 13, 2, 2); pm.fillRectangle(36, 16, 2, 3);
-        return pm;
-    }
+        String[] eyeNames = { "shades", "goggles", "cyber", "glasses" };
+        for (int e = 0; e < eyeNames.length; e++) {
+            final int ei = e;
+            playerEyewear[e] = loadPlayerPartSheet("eyewear/eyewear_" + eyeNames[e] + ".png", () -> PlayerSpriteGenerator.buildEyewear(ei));
+        }
 
-    private Pixmap buildShadesPixmap() {
-        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
-        Color frame = new Color(0.14f, 0.16f, 0.20f, 1f);
-        Color lens = new Color(0.05f, 0.06f, 0.09f, 0.96f);
-        Color glint = new Color(0.82f, 0.94f, 1.0f, 0.85f);
-        // Double aviator brow bar + bridge + side arms
-        pm.setColor(frame);
-        pm.fillRectangle(0, 2, 32, 2);
-        pm.fillRectangle(13, 4, 6, 1);
-        // Left & right teardrop frames
-        pm.fillRectangle(2, 2, 12, 7); pm.fillRectangle(3, 9, 9, 2);
-        pm.fillRectangle(18, 2, 12, 7); pm.fillRectangle(20, 9, 9, 2);
-        // Dark tinted lenses
-        pm.setColor(lens);
-        pm.fillRectangle(3, 3, 10, 6); pm.fillRectangle(4, 9, 7, 1);
-        pm.fillRectangle(19, 3, 10, 6); pm.fillRectangle(21, 9, 7, 1);
-        // Crisp diagonal specular glints
-        pm.setColor(glint);
-        pm.drawPixel(5, 4); pm.drawPixel(6, 4); pm.drawPixel(4, 5); pm.drawPixel(5, 5); pm.drawPixel(4, 6);
-        pm.drawPixel(21, 4); pm.drawPixel(22, 4); pm.drawPixel(20, 5); pm.drawPixel(21, 5); pm.drawPixel(20, 6);
-        return pm;
-    }
-
-    private Pixmap buildGogglesPixmap() {
-        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
-        Color strap = new Color(0.22f, 0.25f, 0.30f, 1f);
-        Color rim = new Color(0.75f, 0.80f, 0.85f, 1f);
-        Color glass = new Color(0.32f, 0.82f, 0.98f, 0.82f);
-        // Head strap
-        pm.setColor(strap); pm.fillRectangle(0, 4, 32, 4);
-        // Outer metallic rings
-        pm.setColor(Color.BLACK);
-        pm.fillRectangle(2, 1, 13, 10); pm.fillRectangle(17, 1, 13, 10);
-        pm.setColor(rim);
-        pm.fillRectangle(3, 2, 11, 8); pm.fillRectangle(18, 2, 11, 8);
-        // Translucent cyan safety lenses + shine
-        pm.setColor(glass);
-        pm.fillRectangle(5, 3, 7, 6); pm.fillRectangle(20, 3, 7, 6);
-        pm.setColor(Color.WHITE);
-        pm.fillRectangle(6, 4, 2, 2); pm.fillRectangle(21, 4, 2, 2);
-        return pm;
-    }
-
-    private Pixmap buildCyberVisorPixmap() {
-        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
-        Color rim = new Color(0.10f, 0.14f, 0.20f, 1f);
-        Color neon = new Color(0.08f, 0.88f, 0.98f, 0.92f);
-        Color core = new Color(0.78f, 1.0f, 1.0f, 1f);
-        // Sleek wrap-around frame with center nose notch
-        pm.setColor(rim);
-        pm.fillRectangle(1, 2, 30, 6);
-        pm.fillRectangle(3, 8, 10, 2);
-        pm.fillRectangle(19, 8, 10, 2);
-        // Glowing holographic glass + horizontal scan line
-        pm.setColor(neon);
-        pm.fillRectangle(2, 3, 28, 4);
-        pm.fillRectangle(4, 7, 8, 2);
-        pm.fillRectangle(20, 7, 8, 2);
-        pm.setColor(core);
-        pm.fillRectangle(3, 4, 26, 1);
-        return pm;
-    }
-
-    private Pixmap buildRoundGlassesPixmap() {
-        Pixmap pm = new Pixmap(32, 12, Pixmap.Format.RGBA8888);
-        Color frame = new Color(0.16f, 0.14f, 0.18f, 1f);
-        Color tint = new Color(0.85f, 0.95f, 1.0f, 0.22f);
-        pm.setColor(frame);
-        pm.fillRectangle(0, 4, 3, 2); pm.fillRectangle(29, 4, 3, 2); pm.fillRectangle(13, 5, 6, 1);
-        // Left & right thin frames (centers stay clear so eye color shows!)
-        pm.drawRectangle(3, 2, 11, 8);
-        pm.drawRectangle(18, 2, 11, 8);
-        pm.setColor(tint);
-        pm.fillRectangle(4, 3, 9, 6); pm.fillRectangle(19, 3, 9, 6);
-        pm.setColor(new Color(1f, 1f, 1f, 0.75f));
-        pm.drawPixel(5, 4); pm.drawPixel(20, 4);
-        return pm;
+        String[] hatNames = { "hardhat", "cap", "beanie", "bucket", "bandana" };
+        for (int h = 0; h < hatNames.length; h++) {
+            final int hi = h;
+            playerHats[h] = loadPlayerPartSheet("hats/hat_" + hatNames[h] + ".png", () -> PlayerSpriteGenerator.buildHat(hi));
+        }
     }
 
     private void buildAudioWithOggOverride() {
@@ -1352,7 +1255,6 @@ public class GdxAssets {
             for (Texture t : arr) t.dispose();
         }
 
-        for (Texture t : hatSprites) if (t != null) t.dispose();
-        for (Texture t : eyewearSprites) if (t != null) t.dispose();
+        for (Texture t : playerPartTextures) if (t != null) t.dispose();
     }
 }
