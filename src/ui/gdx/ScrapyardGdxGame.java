@@ -3135,8 +3135,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // 6. Draw Player Avatar(s) Standing on the Current Unlocked Node
         float bounce = (float) Math.abs(Math.sin(menuAnimTick * 0.8f)) * 5f;
         if (controller.isCoopMode()) {
-            drawPlayerAvatar(controller.getPlayer(), mapAvatarX - mapCameraX - 16f, mapAvatarY - 22 - bounce, 0.88f, menuAnimTick, Direction.DOWN, 0f);
             drawPlayerAvatar(controller.getPlayer2(), mapAvatarX - mapCameraX + 16f, mapAvatarY - 22 - (5f - bounce), 0.88f, menuAnimTick, Direction.DOWN, 0f);
+            drawPlayerAvatar(controller.getPlayer(), mapAvatarX - mapCameraX - 16f, mapAvatarY - 22 - bounce, 0.88f, menuAnimTick, Direction.DOWN, 0f);
         } else {
             drawPlayerAvatar(controller.getPlayer(), mapAvatarX - mapCameraX, mapAvatarY - 22 - bounce, 0.95f, menuAnimTick, Direction.DOWN, 0f);
         }
@@ -4413,10 +4413,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
 
-        renderActivePlayer(controller.getPlayer(), 0, celebJump);
         if (controller.isCoopMode()) {
             renderActivePlayer(controller.getPlayer2(), 1, celebJump);
         }
+        renderActivePlayer(controller.getPlayer(), 0, celebJump);
 
         renderFxParticles();
         drawIncineratorRoofVents();
@@ -4496,13 +4496,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         Direction avatarDir = victoryCelebrationActive ? Direction.DOWN : p.getFacing();
         float animCycle = victoryCelebrationActive ? menuAnimTick * 1.4f : (float) p.getWalkCycle();
+        boolean holdingItem = (!victoryCelebrationActive && p.getHeldItem() != null);
 
         // Render held item behind the operator when facing away (UP)
         if (p.getHeldItem() != null && avatarDir == Direction.UP) {
             drawWasteItem(p.getHeldItem());
         }
 
-        drawPlayerAvatar(p, (float) p.getX(), (float) p.getY(), 1.0f, animCycle, avatarDir, celebJump);
+        drawPlayerAvatar(p, (float) p.getX(), (float) p.getY(), 1.0f, animCycle, avatarDir, celebJump, holdingItem);
 
         // Subtle animated sonic-boom wind cone wrapping the leading edge of a dash
         if (p.isDashing() && assets.dashConeFrames != null && assets.dashConeFrames.length > 0) {
@@ -4529,6 +4530,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (p.getHeldItem() != null && avatarDir != Direction.UP) {
             drawWasteItem(p.getHeldItem());
+            if (holdingItem) {
+                drawPlayerHeldHands(p, (float) p.getX(), (float) p.getY(), 1.0f, animCycle, avatarDir, celebJump);
+            }
         }
 
         // Crisp P1 / P2 overhead tag in Co-Op mode
@@ -5692,6 +5696,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void drawPlayerAvatar(Player p, float px, float py, float scale, float cycleTick, Direction renderFacing, float jumpHeight) {
+        drawPlayerAvatar(p, px, py, scale, cycleTick, renderFacing, jumpHeight, false);
+    }
+
+    private void drawPlayerAvatar(Player p, float px, float py, float scale, float cycleTick, Direction renderFacing, float jumpHeight, boolean holdingItem) {
         OperatorCosmetics cos = p.getCosmetics();
         int bodyIdx   = cos.isFemale() ? 1 : 0;
         int hairStyle = cos.getHairStyleIndex();
@@ -5736,10 +5744,15 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // 1. Ground Shadow (stays flat on the floor)
         drawSpriteTopDown(assets.playerShadow, x0, baseY, size, size, Color.WHITE, false);
 
-        // 2. Hands (absolutely behind everything when facing backward)
+        // 2. Hands (absolutely behind everything when facing backward; shift upward when holding)
         if (row == 2) {
-            drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
-            drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+            if (holdingItem) {
+                drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - 10f * scale, size, skinCol, flipX);
+                drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift - 10f * scale, size, skinCol, flipX);
+            } else {
+                drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
+                drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+            }
         }
 
         // 3. Curtain Hair Layer (Long / Ponytail behind feet, head, suit, and eyes)
@@ -5761,9 +5774,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawPlayerLayer(assets.playerBootRight[row], x0, baseY + bootJump - swing * 0.70f, size, Color.WHITE, flipX);
         }
 
-        // 4.5 Inner / Far Hand (behind body & suit when facing sideways)
+        // 4.5 Inner / Far Hand (behind body & suit when facing sideways; reaches forward when holding)
         if (sideView) {
-            drawPlayerLayer(assets.playerHandLeft[row], x0 + handSwingX, bodyY + handLift, size, skinCol, flipX);
+            if (holdingItem) {
+                float farFwdX = (flipX ? -6f : 6f) * scale;
+                drawPlayerLayer(assets.playerHandLeft[row], x0 + farFwdX, bodyY + handLift - 2f * scale, size, skinCol, flipX);
+            } else {
+                drawPlayerLayer(assets.playerHandLeft[row], x0 + handSwingX, bodyY + handLift, size, skinCol, flipX);
+            }
         }
 
         // 5. Base Body & Head (underneath suit/outfit)
@@ -5823,12 +5841,47 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawPlayerLayer(assets.playerEyewear[visorIdx][row], x0, bodyY, size, Color.WHITE, flipX);
         }
 
-        // 11. Hands (above every part of the player when facing Front or Side)
+        // 11. Hands (above every part of the player when idle/walking; drawn over item when holding)
+        if (!holdingItem) {
+            if (row == 0) {
+                drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
+                drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+            } else if (sideView) {
+                drawPlayerLayer(assets.playerHandRight[row], x0 - handSwingX, bodyY + handLift, size, skinCol, flipX);
+            }
+        }
+    }
+
+    private void drawPlayerHeldHands(Player p, float px, float py, float scale, float cycleTick, Direction renderFacing, float jumpHeight) {
+        int row = switch (renderFacing) {
+            case DOWN -> 0;
+            case LEFT, RIGHT -> 1;
+            case UP -> 2;
+        };
+        if (row == 2) return;
+        boolean flipX = (renderFacing == Direction.LEFT);
+        boolean sideView = (row == 1);
+
+        Color skinCol = toGdxColor(p.getCosmetics().getSkinColor());
+        boolean activelyWalking = (cycleTick > 0.01f);
+        float idleBreath = (float) (Math.sin(p.getIdleCycle() + menuAnimTick * 0.4f) * 1.4f * scale);
+        float bob = activelyWalking
+                ? (float) (Math.abs(Math.sin(cycleTick)) * 2.8f * scale) - jumpHeight
+                : idleBreath - jumpHeight;
+
+        float size = 64f * scale;
+        float x0 = px - size / 2f;
+        float bodyY = (py - 41f * scale) + bob;
+        float handLift = (jumpHeight > 1f) ? (-9f * scale) : 0f;
+
         if (row == 0) {
-            drawPlayerLayer(assets.playerHandLeft[row],  x0, bodyY + handLift - handSwingY, size, skinCol, flipX);
-            drawPlayerLayer(assets.playerHandRight[row], x0, bodyY + handLift + handSwingY, size, skinCol, flipX);
+            // Front (DOWN): shift both hands downward (and slightly inward) onto the held item
+            drawPlayerLayer(assets.playerHandLeft[row],  x0 + 2f * scale, bodyY + handLift + 10f * scale, size, skinCol, flipX);
+            drawPlayerLayer(assets.playerHandRight[row], x0 - 2f * scale, bodyY + handLift + 10f * scale, size, skinCol, flipX);
         } else if (sideView) {
-            drawPlayerLayer(assets.playerHandRight[row], x0 - handSwingX, bodyY + handLift, size, skinCol, flipX);
+            // Sideways (LEFT / RIGHT): shift near hand forward onto the held item
+            float fwdX = (flipX ? -12f : 12f) * scale;
+            drawPlayerLayer(assets.playerHandRight[row], x0 + fwdX, bodyY + handLift - 2f * scale, size, skinCol, flipX);
         }
     }
 
