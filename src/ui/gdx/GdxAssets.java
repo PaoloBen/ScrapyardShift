@@ -32,6 +32,8 @@ public class GdxAssets {
     public final Texture currencyIconTexture;
     public final Texture beltHorizontalTexture;
     public final Texture beltVerticalTexture;
+    public final Texture beltPlatformHorizontalTexture;
+    public final Texture beltPlatformVerticalTexture;
     public final Texture ventPipeTexture;
     public final Texture intakePipeTexture;
     public final Texture intakeNozzleTexture;
@@ -95,10 +97,12 @@ public class GdxAssets {
     public final Texture menuStageBgTexture;
     public final Texture menuConsoleTexture;
     public final Texture iconPlayTexture;
+    public final Texture iconSavesTexture;
     public final Texture iconOptionsTexture;
     public final Texture iconExitTexture;
     public final Texture iconInfoTexture;
     public final Texture iconSpeedBootsTexture;
+    public final Texture btnSpeedUpTexture;
     public final Texture transitionCloudTexture;
 
     public final Texture shutterDoorTexture;
@@ -124,13 +128,17 @@ public class GdxAssets {
     public TextureRegion[][] playerHead = new TextureRegion[2][];
     public TextureRegion[][] playerBody = new TextureRegion[2][];
     public TextureRegion[] playerHandLeft, playerHandRight;
-    public TextureRegion[] playerBootLeft, playerBootRight;
+    public TextureRegion[][] playerBootLeft        = new TextureRegion[2][];
+    public TextureRegion[][] playerBootRight       = new TextureRegion[2][];
+    public TextureRegion[][] playerBootLeftDetail  = new TextureRegion[2][];
+    public TextureRegion[][] playerBootRightDetail = new TextureRegion[2][];
     public TextureRegion[][] playerEyesOpen = new TextureRegion[2][];
     public TextureRegion[][] playerEyesBlink = new TextureRegion[2][];
     public TextureRegion[] playerEyesIris, playerEyesShine;
     public TextureRegion[][] playerFaceFeatures = new TextureRegion[7][];
-    public TextureRegion[][] playerHairFront = new TextureRegion[7][];
-    public TextureRegion[][] playerHairBack = new TextureRegion[7][];
+    public TextureRegion[][] playerHairFront  = new TextureRegion[7][];
+    public TextureRegion[][] playerHairDetail = new TextureRegion[7][];
+    public TextureRegion[][] playerHairBack   = new TextureRegion[7][];
     public TextureRegion[] playerPonytailTie;
     public TextureRegion[][][] playerSuitBase = new TextureRegion[2][6][];
     public TextureRegion[][][] playerSuitDetail = new TextureRegion[2][6][];
@@ -172,6 +180,7 @@ public class GdxAssets {
 
     public Sound sfxCountdownTick;
     public Sound sfxCountdownGo;
+    public Sound sfxRoadPave;
 
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
@@ -211,6 +220,8 @@ public class GdxAssets {
         currencyIconTexture = PixelArtGenerator.loadOrCreate("ui/currency_icon.png", PixelArtGenerator::buildCurrencyIcon);
         beltHorizontalTexture = PixelArtGenerator.loadOrCreate("stations/belt_horizontal.png", PixelArtGenerator::buildBeltHorizontalSprite);
         beltVerticalTexture = PixelArtGenerator.loadOrCreate("stations/belt_vertical.png", PixelArtGenerator::buildBeltVerticalSprite);
+        beltPlatformHorizontalTexture = PixelArtGenerator.loadOrCreate("stations/belt_platform_horizontal.png", PixelArtGenerator::buildBeltPlatformHorizontalSprite);
+        beltPlatformVerticalTexture = PixelArtGenerator.loadOrCreate("stations/belt_platform_vertical.png", PixelArtGenerator::buildBeltPlatformVerticalSprite);
         ventPipeTexture = PixelArtGenerator.loadOrCreate("stations/vent_pipe.png", PixelArtGenerator::buildVentPipeSprite);
         intakePipeTexture = PixelArtGenerator.loadOrCreate("stations/intake_pipe.png", PixelArtGenerator::buildIntakePipeSprite);
         intakeNozzleTexture = PixelArtGenerator.loadOrCreate("stations/intake_nozzle.png", PixelArtGenerator::buildIntakeNozzleSprite);
@@ -282,14 +293,18 @@ public class GdxAssets {
         menuStageBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_stage_bg.png", PixelArtGenerator::buildMenuStageBgSprite);
         menuConsoleTexture = PixelArtGenerator.loadOrCreate("ui/menu_console.png", PixelArtGenerator::buildMenuConsoleSprite);
         iconPlayTexture = PixelArtGenerator.loadOrCreate("ui/icon_play.png", () -> PixelArtGenerator.buildMenuIconSprite(0));
+        iconSavesTexture = PixelArtGenerator.loadOrCreate("ui/icon_saves.png", () -> PixelArtGenerator.buildMenuIconSprite(4));
         iconOptionsTexture = PixelArtGenerator.loadOrCreate("ui/icon_options.png", () -> PixelArtGenerator.buildMenuIconSprite(1));
         iconExitTexture = PixelArtGenerator.loadOrCreate("ui/icon_exit.png", () -> PixelArtGenerator.buildMenuIconSprite(2));
         iconInfoTexture = PixelArtGenerator.loadOrCreate("ui/icon_info.png", () -> PixelArtGenerator.buildMenuIconSprite(3));
         iconSpeedBootsTexture = PixelArtGenerator.loadOrCreate("ui/icon_speed_boots.png", PixelArtGenerator::buildSpeedBootsIcon);
+        btnSpeedUpTexture = PixelArtGenerator.loadOrCreate("ui/btn_speedup.png", PixelArtGenerator::buildMapSpeedUpButtonSprite);
         transitionCloudTexture = PixelArtGenerator.loadOrCreate("map/transition_cloud.png", PixelArtGenerator::buildTransitionCloudSprite);
 
         beltHorizontalTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
         beltVerticalTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
+        beltPlatformHorizontalTexture.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.ClampToEdge);
+        beltPlatformVerticalTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
         ventPipeTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
         intakePipeTexture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.Repeat);
 
@@ -509,10 +524,8 @@ public class GdxAssets {
         return itemSprites.getOrDefault(tag, whitePixel);
     }
 
-    private TextureRegion[] loadPlayerPartSheet(String subPath, PixelArtGenerator.PixmapBuilder builder) {
-        Texture tex = PixelArtGenerator.loadOrCreate("player/parts/" + subPath, builder);
-        playerPartTextures.add(tex);
-        if (tex.getHeight() >= tex.getWidth() * 2) {
+    private TextureRegion[] sliceThreeRowSheet(Texture tex) {
+        if (tex.getHeight() >= 3 && tex.getHeight() % 3 == 0) {
             int rowH = tex.getHeight() / 3;
             return new TextureRegion[]{
                     new TextureRegion(tex, 0, 0, tex.getWidth(), rowH),
@@ -522,6 +535,69 @@ public class GdxAssets {
         }
         TextureRegion single = new TextureRegion(tex);
         return new TextureRegion[]{ single, single, single };
+    }
+
+    private TextureRegion[] loadPlayerPartSheet(String subPath, PixelArtGenerator.PixmapBuilder builder) {
+        Texture tex = PixelArtGenerator.loadOrCreate("player/parts/" + subPath, builder);
+        playerPartTextures.add(tex);
+        return sliceThreeRowSheet(tex);
+    }
+
+    private TextureRegion[] loadGenderedBootSheet(String subPath, String legacySubPath, PixelArtGenerator.PixmapBuilder builder) {
+        FileHandle target = Gdx.files.local("src/assets/player/parts/" + subPath);
+        FileHandle altTarget = Gdx.files.local("assets/player/parts/" + subPath);
+        if (!target.exists() && !altTarget.exists()) {
+            FileHandle legacy = Gdx.files.local("src/assets/player/parts/" + legacySubPath);
+            if (!legacy.exists()) legacy = Gdx.files.local("assets/player/parts/" + legacySubPath);
+            if (legacy.exists()) {
+                target.parent().mkdirs();
+                legacy.copyTo(target);
+            }
+        }
+        return loadPlayerPartSheet(subPath, builder);
+    }
+
+    private TextureRegion[] loadPlayerHeadgearSheet(String subPath, PixelArtGenerator.PixmapBuilder builder) {
+        // Auto-upgrades 32x96 hair/hat sheets to 32x120 (+8px headroom per row) losslessly without moving existing art
+        String relPath = "player/parts/" + subPath;
+        FileHandle file = Gdx.files.local("src/assets/" + relPath);
+        if (!file.exists()) {
+            FileHandle alt = Gdx.files.local("assets/" + relPath);
+            if (alt.exists()) file = alt;
+        }
+        if (!file.exists()) {
+            file = Gdx.files.local("src/assets/" + relPath);
+            file.parent().mkdirs();
+            Pixmap basePm = builder.build();
+            Pixmap tallPm = padSheetHeadroom(basePm, 8);
+            basePm.dispose();
+            com.badlogic.gdx.graphics.PixmapIO.writePNG(file, tallPm);
+            tallPm.dispose();
+        } else {
+            Pixmap existing = new Pixmap(file);
+            if (existing.getWidth() == 32 && existing.getHeight() == 96) {
+                Pixmap tallPm = padSheetHeadroom(existing, 8);
+                com.badlogic.gdx.graphics.PixmapIO.writePNG(file, tallPm);
+                tallPm.dispose();
+            }
+            existing.dispose();
+        }
+        Texture tex = new Texture(file);
+        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        playerPartTextures.add(tex);
+        return sliceThreeRowSheet(tex);
+    }
+
+    private Pixmap padSheetHeadroom(Pixmap src, int extraTopPx) {
+        int w = src.getWidth();
+        int oldRowH = src.getHeight() / 3;
+        int newRowH = oldRowH + extraTopPx;
+        Pixmap dst = new Pixmap(w, newRowH * 3, Pixmap.Format.RGBA8888);
+        dst.setBlending(Pixmap.Blending.None);
+        for (int row = 0; row < 3; row++) {
+            dst.drawPixmap(src, 0, row * newRowH + extraTopPx, 0, row * oldRowH, w, oldRowH);
+        }
+        return dst;
     }
 
     private void buildCosmeticSprites() {
@@ -539,8 +615,13 @@ public class GdxAssets {
 
         playerHandLeft  = loadPlayerPartSheet("base/hand_left.png",  () -> PlayerSpriteGenerator.buildHand(false));
         playerHandRight = loadPlayerPartSheet("base/hand_right.png", () -> PlayerSpriteGenerator.buildHand(true));
-        playerBootLeft  = loadPlayerPartSheet("base/boot_left.png",  () -> PlayerSpriteGenerator.buildBoot(false));
-        playerBootRight = loadPlayerPartSheet("base/boot_right.png", () -> PlayerSpriteGenerator.buildBoot(true));
+        for (int b = 0; b < 2; b++) {
+            String g = bodies[b];
+            playerBootLeft[b]        = loadGenderedBootSheet("base/boot_" + g + "_left.png",         "base/boot_left.png",         () -> PlayerSpriteGenerator.buildBoot(false));
+            playerBootRight[b]       = loadGenderedBootSheet("base/boot_" + g + "_right.png",        "base/boot_right.png",        () -> PlayerSpriteGenerator.buildBoot(true));
+            playerBootLeftDetail[b]  = loadGenderedBootSheet("base/boot_" + g + "_left_detail.png",  "base/boot_left_detail.png",  () -> PlayerSpriteGenerator.buildBootDetail(false));
+            playerBootRightDetail[b] = loadGenderedBootSheet("base/boot_" + g + "_right_detail.png", "base/boot_right_detail.png", () -> PlayerSpriteGenerator.buildBootDetail(true));
+        }
 
         playerEyesIris  = loadPlayerPartSheet("eyes/eyes_iris.png",  PlayerSpriteGenerator::buildEyesIris);
         playerEyesShine = loadPlayerPartSheet("eyes/eyes_shine.png", PlayerSpriteGenerator::buildEyesShine);
@@ -554,12 +635,13 @@ public class GdxAssets {
         String[] hairNames = { "short", "spiky", "sweep", "ponytail", "long", "curly", "part" };
         for (int h = 0; h < hairNames.length; h++) {
             final int hi = h;
-            playerHairFront[h] = loadPlayerPartSheet("hair/hair_" + hairNames[h] + ".png", () -> PlayerSpriteGenerator.buildHairFront(hi));
+            playerHairFront[h]  = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + ".png", () -> PlayerSpriteGenerator.buildHairFront(hi));
+            playerHairDetail[h] = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + "_detail.png", () -> PlayerSpriteGenerator.buildHairDetail(hi));
             if (h == 3 || h == 4) {
-                playerHairBack[h] = loadPlayerPartSheet("hair/hair_" + hairNames[h] + "_back.png", () -> PlayerSpriteGenerator.buildHairBack(hi));
+                playerHairBack[h] = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + "_back.png", () -> PlayerSpriteGenerator.buildHairBack(hi));
             }
         }
-        playerPonytailTie = loadPlayerPartSheet("hair/hair_ponytail_tie.png", PlayerSpriteGenerator::buildHairPonytailTie);
+        playerPonytailTie = loadPlayerHeadgearSheet("hair/hair_ponytail_tie.png", PlayerSpriteGenerator::buildHairPonytailTie);
 
         String[] suitNames = { "overalls", "jacket", "vest", "hoodie", "labcoat", "tshirt" };
         for (int b = 0; b < 2; b++) {
@@ -582,7 +664,7 @@ public class GdxAssets {
         String[] hatNames = { "hardhat", "cap", "beanie", "bucket", "bandana" };
         for (int h = 0; h < hatNames.length; h++) {
             final int hi = h;
-            playerHats[h] = loadPlayerPartSheet("hats/hat_" + hatNames[h] + ".png", () -> PlayerSpriteGenerator.buildHat(hi));
+            playerHats[h] = loadPlayerHeadgearSheet("hats/hat_" + hatNames[h] + ".png", () -> PlayerSpriteGenerator.buildHat(hi));
         }
     }
 
@@ -625,6 +707,7 @@ public class GdxAssets {
 
         sfxCountdownTick   = loadCustomOrGenerate("sfx_countdown_tick",   this::generateCountdownTickSound);
         sfxCountdownGo     = loadCustomOrGenerate("sfx_countdown_go",     this::generateCountdownGoSound);
+        sfxRoadPave        = loadCustomOrGenerate("sfx_road_pave",        this::generateRoadPaveSound);
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
@@ -1088,6 +1171,25 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateRoadPaveSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.075f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double env = Math.min(1.0, p * 28.0) * Math.pow(1.0 - p, 1.85);
+            // Crisp arcade tile-pop chime + subtle stone-placement thump
+            double chime = (Math.sin(2.0 * Math.PI * (520.0 + 95.0 * p) * t) * 0.72
+                    + Math.sin(2.0 * Math.PI * (1040.0 + 190.0 * p) * t) * 0.28) * 11500.0;
+            double stone = Math.sin(2.0 * Math.PI * (180.0 - 90.0 * p) * t) * 6500.0 * Math.exp(-p * 14.0);
+            short val = (short) Math.max(-32000, Math.min(32000, (chime + stone) * env));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateJingle(int[] notes, float noteDurationSec) throws Exception {
         int sampleRate = 22050;
         int samplesPerNote = (int) (sampleRate * noteDurationSec);
@@ -1189,6 +1291,8 @@ public class GdxAssets {
         currencyIconTexture.dispose();
         beltHorizontalTexture.dispose();
         beltVerticalTexture.dispose();
+        beltPlatformHorizontalTexture.dispose();
+        beltPlatformVerticalTexture.dispose();
         ventPipeTexture.dispose();
         intakePipeTexture.dispose();
         intakeNozzleTexture.dispose();
@@ -1228,10 +1332,12 @@ public class GdxAssets {
         menuStageBgTexture.dispose();
         menuConsoleTexture.dispose();
         iconPlayTexture.dispose();
+        iconSavesTexture.dispose();
         iconOptionsTexture.dispose();
         iconExitTexture.dispose();
         iconInfoTexture.dispose();
         iconSpeedBootsTexture.dispose();
+        btnSpeedUpTexture.dispose();
         transitionCloudTexture.dispose();
 
         shutterDoorTexture.dispose();

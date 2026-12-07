@@ -168,6 +168,30 @@ public class PlayerSpriteGenerator {
         return pm;
     }
 
+    public static Pixmap buildBootDetail(boolean isRight) {
+        // Untinted 32x96 overlay for boot accents (rubber soles, buckles, laces, metallic toe glints)
+        Pixmap pm = newSheet();
+        Color sole = Color.valueOf("1A1E24");
+        Color glint = Color.valueOf("DCE8F2");
+
+        // Row 0 (Front) & Row 2 (Back)
+        int bx = isRight ? 17 : 9;
+        for (int row : new int[]{ 0, 2 }) {
+            r(pm, row, bx + 1, 28, 4, 1, sole);
+            if (row == 0) {
+                p(pm, row, isRight ? bx + 2 : bx + 3, 27, glint);
+            }
+        }
+
+        // Row 1 (Side-Right)
+        int sx = isRight ? 15 : 11;
+        r(pm, 1, sx + 1, 28, 5, 1, sole);
+        if (isRight) {
+            p(pm, 1, sx + 4, 26, glint);
+        }
+        return pm;
+    }
+
     // ==================== 2. SOUL KNIGHT EXPRESSIVE EYES ====================
 
     public static Pixmap buildEyesOpen(boolean female) {
@@ -409,13 +433,6 @@ public class PlayerSpriteGenerator {
                 r(pm, 1, 12, 6, 6, 1, HI);
                 r(pm, 1, 8, 9, 5, 7, SH);
                 r(pm, 1, 19, 9, 4, 3, MID);
-                // Back full cascading ponytail
-                r(pm, 2, 12, 12, 8, 11, OUT);
-                r(pm, 2, 11, 14, 10, 8, OUT);
-                r(pm, 2, 13, 13, 6, 9, MID);
-                r(pm, 2, 12, 15, 8, 6, MID);
-                r(pm, 2, 14, 14, 3, 5, HI);
-                r(pm, 2, 12, 20, 8, 2, SH);
             }
             case 4 -> { // Long Flowing Hair (Wizard/Priest-style lush locks)
                 // Front
@@ -436,12 +453,6 @@ public class PlayerSpriteGenerator {
                 r(pm, 1, 12, 6, 6, 1, HI);
                 r(pm, 1, 6, 9, 6, 14, OUT); r(pm, 1, 7, 9, 4, 12, MID); r(pm, 1, 7, 16, 3, 5, SH);
                 r(pm, 1, 19, 9, 4, 5, MID); p(pm, 1, 21, 13, SH);
-                // Back lush flowing curtain with scalloped hem
-                r(pm, 2, 6, 9, 20, 15, OUT);
-                r(pm, 2, 7, 9, 18, 13, MID);
-                r(pm, 2, 10, 7, 4, 2, HI); r(pm, 2, 16, 7, 5, 2, HI);
-                r(pm, 2, 8, 18, 16, 4, SH);
-                r(pm, 2, 10, 20, 4, 2, DK); r(pm, 2, 18, 20, 4, 2, DK);
             }
             case 5 -> { // Volumetric Curly / Afro Puffs
                 // Front
@@ -503,6 +514,13 @@ public class PlayerSpriteGenerator {
             r(pm, 1, 3, 10, 5, 9, SH);
             r(pm, 1, 4, 11, 3, 6, MID);
             p(pm, 1, 5, 12, HI);
+            // Back full cascading ponytail (renders beneath stationary hair tie)
+            r(pm, 2, 12, 12, 8, 11, OUT);
+            r(pm, 2, 11, 14, 10, 8, OUT);
+            r(pm, 2, 13, 13, 6, 9, MID);
+            r(pm, 2, 12, 15, 8, 6, MID);
+            r(pm, 2, 14, 14, 3, 5, HI);
+            r(pm, 2, 12, 20, 8, 2, SH);
         } else if (style == 4) { // Long flowing back hair behind torso
             r(pm, 0, 6, 10, 20, 14, OUT);
             r(pm, 0, 7, 11, 18, 12, SH);
@@ -510,6 +528,85 @@ public class PlayerSpriteGenerator {
             r(pm, 1, 3, 10, 8, 14, OUT);
             r(pm, 1, 4, 11, 6, 12, SH);
             r(pm, 1, 5, 18, 4, 5, DK);
+            // Back lush flowing curtain with scalloped hem
+            r(pm, 2, 6, 9, 20, 15, OUT);
+            r(pm, 2, 7, 9, 18, 13, MID);
+            r(pm, 2, 8, 18, 16, 4, SH);
+            r(pm, 2, 10, 20, 4, 2, DK);
+            r(pm, 2, 18, 20, 4, 2, DK);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildHairDetail(int style) {
+        // Grayscale shadow mask rendered over the head using skinShade (HI = soft shadow, MID = deep hairline crease)
+        Pixmap pm = newSheet();
+        switch (style) {
+            case 0 -> { // Short Layered Crop
+                // Front
+                r(pm, 0, 12, 10, 2, 1, HI);  r(pm, 0, 17, 10, 2, 1, HI);
+                r(pm, 0, 9, 11, 3, 1, HI);   r(pm, 0, 14, 11, 3, 1, HI);  r(pm, 0, 19, 11, 3, 1, HI);
+                p(pm, 0, 9, 12, HI);         p(pm, 0, 22, 12, HI);
+                // Side-Right
+                r(pm, 1, 13, 9, 1, 4, HI);   r(pm, 1, 11, 13, 2, 1, HI);
+                r(pm, 1, 16, 11, 4, 1, HI);  p(pm, 1, 20, 11, MID);
+            }
+            case 1 -> { // Spiky Anime Hair
+                // Front
+                r(pm, 0, 11, 11, 2, 1, HI);  r(pm, 0, 15, 11, 1, 2, HI);  r(pm, 0, 19, 11, 2, 1, HI);
+                r(pm, 0, 12, 12, 3, 1, HI);
+                r(pm, 0, 9, 13, 2, 1, MID);  r(pm, 0, 16, 13, 3, 1, HI);  r(pm, 0, 21, 13, 2, 1, MID);
+                // Side-Right
+                r(pm, 1, 12, 9, 1, 4, HI);
+                r(pm, 1, 15, 12, 3, 1, MID);
+                r(pm, 1, 19, 11, 3, 1, HI);
+            }
+            case 2 -> { // Side Sweep
+                // Front
+                r(pm, 0, 9, 13, 3, 1, MID);  r(pm, 0, 12, 12, 3, 1, MID); r(pm, 0, 15, 11, 5, 1, HI);
+                r(pm, 0, 9, 14, 2, 1, HI);   r(pm, 0, 12, 13, 2, 1, HI);
+                p(pm, 0, 22, 12, HI);
+                // Side-Right
+                r(pm, 1, 13, 9, 1, 4, HI);
+                r(pm, 1, 14, 11, 4, 1, HI);  r(pm, 1, 18, 12, 4, 1, MID);
+            }
+            case 3 -> { // Ponytail
+                // Front
+                r(pm, 0, 10, 10, 2, 1, HI);  r(pm, 0, 15, 10, 2, 1, HI);  r(pm, 0, 20, 10, 2, 1, HI);
+                r(pm, 0, 12, 11, 3, 1, MID); r(pm, 0, 17, 11, 3, 1, MID);
+                r(pm, 0, 10, 11, 1, 5, HI);  r(pm, 0, 21, 11, 1, 5, HI);
+                // Side-Right
+                r(pm, 1, 13, 9, 1, 6, HI);   r(pm, 1, 10, 16, 3, 1, HI);
+                r(pm, 1, 19, 12, 3, 1, MID);
+            }
+            case 4 -> { // Long Flowing Hair
+                // Front
+                p(pm, 0, 10, 10, HI);        r(pm, 0, 15, 10, 2, 1, HI);  p(pm, 0, 21, 10, HI);
+                r(pm, 0, 11, 11, 4, 1, MID); r(pm, 0, 17, 11, 4, 1, MID);
+                r(pm, 0, 10, 11, 1, 6, MID); r(pm, 0, 21, 11, 1, 6, MID);
+                // Side-Right
+                r(pm, 1, 12, 9, 1, 8, MID);  r(pm, 1, 13, 10, 1, 6, HI);
+                r(pm, 1, 18, 10, 1, 4, HI);  r(pm, 1, 19, 14, 3, 1, MID);
+            }
+            case 5 -> { // Volumetric Curly / Afro Puffs
+                // Front
+                r(pm, 0, 9, 10, 14, 1, MID);
+                r(pm, 0, 10, 11, 3, 1, HI);  r(pm, 0, 14, 11, 4, 1, HI);  r(pm, 0, 19, 11, 3, 1, HI);
+                r(pm, 0, 9, 11, 1, 3, HI);   r(pm, 0, 22, 11, 1, 3, HI);
+                // Side-Right
+                r(pm, 1, 13, 10, 9, 1, MID); r(pm, 1, 15, 11, 6, 1, HI);
+                r(pm, 1, 12, 10, 1, 5, HI);
+            }
+            case 6 -> { // Middle Part Curtain Bangs
+                // Front
+                r(pm, 0, 13, 9, 6, 1, HI);
+                r(pm, 0, 11, 12, 2, 1, MID); r(pm, 0, 19, 12, 2, 1, MID);
+                r(pm, 0, 11, 13, 1, 2, HI);  r(pm, 0, 20, 13, 1, 2, HI);
+                r(pm, 0, 9, 14, 2, 1, MID);  r(pm, 0, 21, 14, 2, 1, MID);
+                // Side-Right
+                r(pm, 1, 13, 9, 1, 4, HI);
+                r(pm, 1, 17, 12, 3, 1, HI);  r(pm, 1, 20, 13, 2, 1, MID);
+            }
         }
         return pm;
     }

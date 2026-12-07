@@ -12,6 +12,7 @@ import java.io.FileOutputStream;
 import java.util.Properties;
 
 public class SaveManager {
+    private static final String LAST_SLOT_FILE = "scrapyard_last_slot.properties";
     private static int activeSlot = 1;
 
     private static String getSlotFilename(int slot) {
@@ -19,8 +20,33 @@ public class SaveManager {
         return "scrapyard_slot_" + s + ".properties";
     }
 
+    private static int readLastSlot() {
+        File file = new File(LAST_SLOT_FILE);
+        if (!file.exists()) return 1;
+        Properties props = new Properties();
+        try (FileInputStream in = new FileInputStream(file)) {
+            props.load(in);
+            int s = Integer.parseInt(props.getProperty("lastSlot", "1"));
+            return Math.max(1, Math.min(5, s));
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    private static void writeLastSlot(int slot) {
+        int s = Math.max(1, Math.min(5, slot));
+        Properties props = new Properties();
+        props.setProperty("lastSlot", String.valueOf(s));
+        try (FileOutputStream out = new FileOutputStream(LAST_SLOT_FILE)) {
+            props.store(out, "Scrapyard Shift Last Active Slot");
+        } catch (Exception ignored) {}
+    }
+
     public static int getActiveSlot() { return activeSlot; }
-    public static void setActiveSlot(int slot) { activeSlot = Math.max(1, Math.min(5, slot)); }
+    public static void setActiveSlot(int slot) {
+        activeSlot = Math.max(1, Math.min(5, slot));
+        writeLastSlot(activeSlot);
+    }
 
     public static boolean slotExists(int slot) {
         return new File(getSlotFilename(slot)).exists();
@@ -76,6 +102,7 @@ public class SaveManager {
 
         try (FileOutputStream out = new FileOutputStream(getSlotFilename(activeSlot))) {
             props.store(out, "Scrapyard Shift Save Slot " + activeSlot);
+            writeLastSlot(activeSlot);
         } catch (Exception ignored) {}
     }
 
@@ -85,11 +112,20 @@ public class SaveManager {
         if (legacy.exists() && !slot1.exists()) {
             legacy.renameTo(slot1);
         }
+        activeSlot = readLastSlot();
         if (slotExists(activeSlot)) {
             loadSlot(activeSlot, controller);
-        } else {
-            controller.resetToBrandNewSave();
+            return;
         }
+        // Fallback to the first existing slot if the last-used slot was deleted
+        for (int s = 1; s <= 5; s++) {
+            if (slotExists(s)) {
+                loadSlot(s, controller);
+                return;
+            }
+        }
+        activeSlot = 1;
+        controller.resetToBrandNewSave();
     }
 
     public static boolean loadSlot(int slot, GameController controller) {
@@ -141,6 +177,7 @@ public class SaveManager {
             boolean defaultP1Done = controller.hasActiveRun();
             controller.setP1Customized(Boolean.parseBoolean(props.getProperty("p1Customized", String.valueOf(defaultP1Done))));
             controller.setP2Customized(Boolean.parseBoolean(props.getProperty("p2Customized", "false")));
+            writeLastSlot(activeSlot);
             return true;
         } catch (Exception e) {
             return false;
@@ -172,6 +209,7 @@ public class SaveManager {
         props.setProperty(prefix + "hardhatIndex",     String.valueOf(c.getHardhatIndex()));
         props.setProperty(prefix + "suitIndex",        String.valueOf(c.getSuitIndex()));
         props.setProperty(prefix + "skinIndex",        String.valueOf(c.getSkinIndex()));
+        props.setProperty(prefix + "bootColorIndex",   String.valueOf(c.getBootColorIndex()));
         props.setProperty(prefix + "visorIndex",       String.valueOf(c.getVisorIndex()));
         props.setProperty(prefix + "bodyTypeIndex",    String.valueOf(c.getBodyTypeIndex()));
         props.setProperty(prefix + "hatStyleIndex",    String.valueOf(c.getHatStyleIndex()));
@@ -180,6 +218,13 @@ public class SaveManager {
         props.setProperty(prefix + "eyeColorIndex",    String.valueOf(c.getEyeColorIndex()));
         props.setProperty(prefix + "faceFeatureIndex", String.valueOf(c.getFaceFeatureIndex()));
         props.setProperty(prefix + "suitStyleIndex",   String.valueOf(c.getSuitStyleIndex()));
+
+        for (OperatorCosmetics.ColorSlot slot : OperatorCosmetics.ColorSlot.values()) {
+            java.awt.Color custom = c.getCustomColor(slot);
+            if (custom != null) {
+                props.setProperty(prefix + "customHex_" + slot.name(), OperatorCosmetics.toHexString(custom));
+            }
+        }
     }
 
     private static void loadCosmeticsProps(Properties props, String prefix, OperatorCosmetics c,
@@ -206,5 +251,17 @@ public class SaveManager {
                 Integer.parseInt(props.getProperty(prefix + "faceFeatureIndex", "0"))
         );
         c.setSuitStyleIndex(Integer.parseInt(props.getProperty(prefix + "suitStyleIndex", "0")));
+        c.setBootColorIndex(Integer.parseInt(props.getProperty(prefix + "bootColorIndex", "7")));
+
+        c.clearCustomColors();
+        for (OperatorCosmetics.ColorSlot slot : OperatorCosmetics.ColorSlot.values()) {
+            String hex = props.getProperty(prefix + "customHex_" + slot.name(), "");
+            if (!hex.isEmpty()) {
+                java.awt.Color parsed = OperatorCosmetics.parseHexColor(hex);
+                if (parsed != null) {
+                    c.setCustomColor(slot, parsed);
+                }
+            }
+        }
     }
 }

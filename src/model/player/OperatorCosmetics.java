@@ -81,6 +81,20 @@ public class OperatorCosmetics {
             new Color(98, 58, 32)
     };
 
+    public static final Color[] BOOT_COLORS = SUIT_COLORS;
+
+    public enum ColorSlot {
+        SKIN("Skin Tone"),
+        HAIR("Hair Color"),
+        EYE("Eye Color"),
+        HAT("Hat Color"),
+        SUIT("Suit Color"),
+        PANTS("Pants Color");
+
+        public final String label;
+        ColorSlot(String label) { this.label = label; }
+    }
+
     public static final String[] VISOR_STYLES = {
             "Aviator Shades",
             "Safety Goggles",
@@ -99,18 +113,27 @@ public class OperatorCosmetics {
     private int suitStyleIndex = 0;
     private int suitIndex = 0;
     private int skinIndex = 2;
+    private int bootColorIndex = 7; // Stealth Charcoal from SUIT_COLORS
     private int visorIndex = 4; // Default bare eyes so eye color & face features show immediately
+
+    private Color customSkinColor = null;
+    private Color customHairColor = null;
+    private Color customEyeColor = null;
+    private Color customHardhatColor = null;
+    private Color customSuitColor = null;
+    private Color customBootColor = null;
 
     public void cycleBodyType()    { bodyTypeIndex = (bodyTypeIndex + 1) % BODY_TYPES.length; }
     public void cycleHatStyle()    { hatStyleIndex = (hatStyleIndex + 1) % HAT_STYLES.length; }
-    public void cycleHardhat()     { hardhatIndex = (hardhatIndex + 1) % HARDHAT_COLORS.length; }
+    public void cycleHardhat()     { customHardhatColor = null; hardhatIndex = (hardhatIndex + 1) % HARDHAT_COLORS.length; }
     public void cycleHairStyle()   { hairStyleIndex = (hairStyleIndex + 1) % HAIR_STYLES.length; }
-    public void cycleHairColor()   { hairColorIndex = (hairColorIndex + 1) % HAIR_COLORS.length; }
-    public void cycleEyeColor()    { eyeColorIndex = (eyeColorIndex + 1) % EYE_COLORS.length; }
+    public void cycleHairColor()   { customHairColor = null; hairColorIndex = (hairColorIndex + 1) % HAIR_COLORS.length; }
+    public void cycleEyeColor()    { customEyeColor = null; eyeColorIndex = (eyeColorIndex + 1) % EYE_COLORS.length; }
     public void cycleFaceFeature() { faceFeatureIndex = (faceFeatureIndex + 1) % FACE_FEATURES.length; }
     public void cycleSuitStyle()   { suitStyleIndex = (suitStyleIndex + 1) % SUIT_STYLES.length; }
-    public void cycleSuit()        { suitIndex = (suitIndex + 1) % SUIT_COLORS.length; }
-    public void cycleSkin()        { skinIndex = (skinIndex + 1) % SKIN_TONES.length; }
+    public void cycleSuit()        { customSuitColor = null; suitIndex = (suitIndex + 1) % SUIT_COLORS.length; }
+    public void cycleSkin()        { customSkinColor = null; skinIndex = (skinIndex + 1) % SKIN_TONES.length; }
+    public void cycleBootColor()   { customBootColor = null; bootColorIndex = (bootColorIndex + 1) % BOOT_COLORS.length; }
     public void cycleVisor()       { visorIndex = (visorIndex + 1) % VISOR_STYLES.length; }
 
     public void randomize() {
@@ -125,7 +148,9 @@ public class OperatorCosmetics {
         suitStyleIndex   = r.nextInt(SUIT_STYLES.length);
         suitIndex        = r.nextInt(SUIT_COLORS.length);
         skinIndex        = r.nextInt(SKIN_TONES.length);
+        bootColorIndex   = r.nextInt(BOOT_COLORS.length);
         visorIndex       = r.nextInt(VISOR_STYLES.length);
+        clearCustomColors();
     }
 
     public void resetDefaults() {
@@ -139,21 +164,89 @@ public class OperatorCosmetics {
         this.suitStyleIndex = 0;
         this.suitIndex = 0;
         this.skinIndex = 2;
+        this.bootColorIndex = 7;
         this.visorIndex = 4;
+        clearCustomColors();
+    }
+
+    public void clearCustomColors() {
+        customSkinColor = null;
+        customHairColor = null;
+        customEyeColor = null;
+        customHardhatColor = null;
+        customSuitColor = null;
+        customBootColor = null;
     }
 
     public String getBodyTypeLabel()    { return BODY_TYPES[bodyTypeIndex]; }
     public boolean isFemale()           { return bodyTypeIndex == 1; }
     public String getHatStyleLabel()    { return HAT_STYLES[hatStyleIndex]; }
-    public Color getHardhatColor()      { return HARDHAT_COLORS[hardhatIndex]; }
+    public Color getHardhatColor()      { return customHardhatColor != null ? customHardhatColor : HARDHAT_COLORS[hardhatIndex]; }
     public String getHairStyleLabel()   { return HAIR_STYLES[hairStyleIndex]; }
-    public Color getHairColor()         { return HAIR_COLORS[hairColorIndex]; }
-    public Color getEyeColor()          { return EYE_COLORS[eyeColorIndex]; }
+    public Color getHairColor()         { return customHairColor != null ? customHairColor : HAIR_COLORS[hairColorIndex]; }
+    public Color getEyeColor()          { return customEyeColor != null ? customEyeColor : EYE_COLORS[eyeColorIndex]; }
     public String getEyeColorName()     { return EYE_COLOR_NAMES[eyeColorIndex]; }
     public String getFaceFeatureLabel() { return FACE_FEATURES[faceFeatureIndex]; }
     public String getSuitStyleLabel()   { return SUIT_STYLES[suitStyleIndex]; }
-    public Color getSuitColor()         { return SUIT_COLORS[suitIndex]; }
-    public Color getSkinColor()         { return SKIN_TONES[skinIndex]; }
+    public Color getSuitColor()         { return customSuitColor != null ? customSuitColor : SUIT_COLORS[suitIndex]; }
+    public Color getSkinColor()         { return customSkinColor != null ? customSkinColor : SKIN_TONES[skinIndex]; }
+    public Color getBootColor()         { return customBootColor != null ? customBootColor : BOOT_COLORS[bootColorIndex]; }
+
+    public Color getColor(ColorSlot slot) {
+        return switch (slot) {
+            case SKIN  -> getSkinColor();
+            case HAIR  -> getHairColor();
+            case EYE   -> getEyeColor();
+            case HAT   -> getHardhatColor();
+            case SUIT  -> getSuitColor();
+            case PANTS -> getBootColor();
+        };
+    }
+
+    public Color getCustomColor(ColorSlot slot) {
+        return switch (slot) {
+            case SKIN  -> customSkinColor;
+            case HAIR  -> customHairColor;
+            case EYE   -> customEyeColor;
+            case HAT   -> customHardhatColor;
+            case SUIT  -> customSuitColor;
+            case PANTS -> customBootColor;
+        };
+    }
+
+    public void setCustomColor(ColorSlot slot, Color color) {
+        switch (slot) {
+            case SKIN  -> customSkinColor = color;
+            case HAIR  -> customHairColor = color;
+            case EYE   -> customEyeColor = color;
+            case HAT   -> customHardhatColor = color;
+            case SUIT  -> customSuitColor = color;
+            case PANTS -> customBootColor = color;
+        }
+    }
+
+    public static Color parseHexColor(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.startsWith("#")) s = s.substring(1);
+        if (s.length() == 3) {
+            s = "" + s.charAt(0) + s.charAt(0)
+                    + s.charAt(1) + s.charAt(1)
+                    + s.charAt(2) + s.charAt(2);
+        }
+        if (s.length() != 6) return null;
+        try {
+            int rgb = Integer.parseInt(s, 16);
+            return new Color((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    public static String toHexString(Color c) {
+        if (c == null) return "FFFFFF";
+        return String.format(java.util.Locale.US, "%02X%02X%02X", c.getRed(), c.getGreen(), c.getBlue());
+    }
     public String getVisorStyle()       { return VISOR_STYLES[visorIndex]; }
 
     public int getBodyTypeIndex()    { return bodyTypeIndex; }
@@ -167,6 +260,8 @@ public class OperatorCosmetics {
     public void setSuitStyleIndex(int idx) { this.suitStyleIndex = Math.max(0, idx % SUIT_STYLES.length); }
     public int getSuitIndex()        { return suitIndex; }
     public int getSkinIndex()        { return skinIndex; }
+    public int getBootColorIndex()   { return bootColorIndex; }
+    public void setBootColorIndex(int idx) { this.bootColorIndex = Math.max(0, idx % BOOT_COLORS.length); }
     public int getVisorIndex()       { return visorIndex; }
 
     public void setSavedIndices(int hardhat, int suit, int skin, int visor) {
@@ -197,6 +292,13 @@ public class OperatorCosmetics {
         this.suitStyleIndex   = other.suitStyleIndex;
         this.suitIndex        = other.suitIndex;
         this.skinIndex        = other.skinIndex;
+        this.bootColorIndex   = other.bootColorIndex;
         this.visorIndex       = other.visorIndex;
+        this.customSkinColor    = other.customSkinColor;
+        this.customHairColor    = other.customHairColor;
+        this.customEyeColor     = other.customEyeColor;
+        this.customHardhatColor = other.customHardhatColor;
+        this.customSuitColor    = other.customSuitColor;
+        this.customBootColor    = other.customBootColor;
     }
 }

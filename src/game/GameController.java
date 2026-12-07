@@ -1191,6 +1191,7 @@ public class GameController {
         this.player.clearPendingCredits();
         this.player.getCosmetics().resetDefaults();
         this.player2.resetUpgrades();
+        this.player2.getCosmetics().resetDefaults();
         this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
         this.p1Customized = false;
         this.p2Customized = false;

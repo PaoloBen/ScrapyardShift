@@ -353,6 +353,120 @@ public class PixelArtGenerator {
         return pm;
     }
 
+    public static Pixmap buildBeltPlatformHorizontalSprite() {
+        // 128x22 3-slice (32px rounded left cap | 64px tileable mid | 32px rounded right cap) in 2x2 pixel blocks
+        Pixmap pm = new Pixmap(128, 22, Pixmap.Format.RGBA8888);
+        Color out      = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color steelHi  = Color.valueOf("7D8FA3");
+        Color steelMid = Color.valueOf("4B5766");
+        Color steelDk  = Color.valueOf("29323D");
+        Color brace    = Color.valueOf("36414F");
+
+        // 1. Soft rounded floor cast shadow (steps inward at left & right caps)
+        pm.setColor(0f, 0f, 0f, 0.36f);
+        pm.fillRectangle(8, 12, 112, 8);
+        pm.fillRectangle(12, 20, 104, 2);
+        pm.setColor(0f, 0f, 0f, 0.22f);
+        pm.fillRectangle(6, 14, 2, 4);
+        pm.fillRectangle(120, 14, 2, 4);
+
+        // 2. Recessed underside overhang shadow & horizontal steel cross-beam (inset inside rounded caps)
+        pm.setColor(0f, 0f, 0f, 0.50f);
+        pm.fillRectangle(10, 8, 108, 4);
+        pm.setColor(out);   pm.fillRectangle(10, 12, 108, 4);
+        pm.setColor(brace); pm.fillRectangle(12, 13, 104, 2);
+
+        // 3. Rounded beveled steel skirt directly beneath the conveyor panel (top 4px tucks behind panel)
+        pm.setColor(out);
+        pm.fillRectangle(6, 0, 116, 10);
+        pm.fillRectangle(4, 2, 120, 6);
+        pm.setColor(steelMid);
+        pm.fillRectangle(6, 2, 116, 6);
+        pm.setColor(steelHi);
+        pm.fillRectangle(8, 2, 112, 2);
+        pm.setColor(steelDk);
+        pm.fillRectangle(8, 6, 112, 2);
+        // Subtle 2x2 steel skirt rivets
+        for (int rx : new int[]{ 24, 48, 80, 102 }) {
+            pm.setColor(out);     pm.fillRectangle(rx, 4, 2, 2);
+            pm.setColor(steelHi); pm.drawPixel(rx, 4);
+        }
+
+        // 4. Three sturdy bolted legs (left cap x=10, mid tile x=60, right cap x=108) -> spaced cleanly 64px apart
+        for (int lx : new int[]{ 10, 60, 108 }) {
+            pm.setColor(out);      pm.fillRectangle(lx, 6, 10, 14);
+            pm.setColor(steelMid); pm.fillRectangle(lx + 2, 8, 6, 10);
+            pm.setColor(steelHi);  pm.fillRectangle(lx + 2, 8, 2, 10);
+            pm.setColor(steelDk);  pm.fillRectangle(lx + 6, 8, 2, 10);
+            // Rounded bolted footpad
+            pm.setColor(out);      pm.fillRectangle(lx - 2, 16, 14, 4);
+            pm.setColor(steelHi);  pm.fillRectangle(lx, 17, 10, 1);
+            pm.setColor(steelDk);  pm.fillRectangle(lx, 18, 10, 1);
+        }
+        return pm;
+    }
+
+    public static Pixmap buildBeltPlatformVerticalSprite() {
+        // 76x96 3-slice (24px rounded top cap | 48px tileable mid | 24px rounded bottom pedestal) in 2x2 pixel blocks
+        Pixmap pm = new Pixmap(76, 96, Pixmap.Format.RGBA8888);
+        Color out      = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color steelHi  = Color.valueOf("7D8FA3");
+        Color steelMid = Color.valueOf("4B5766");
+        Color steelDk  = Color.valueOf("29323D");
+
+        // 1. Soft rounded side & bottom floor cast shadow (starts at y=10 so nothing pokes above rounded top corners)
+        pm.setColor(0f, 0f, 0f, 0.34f);
+        pm.fillRectangle(6, 10, 64, 78);
+        pm.fillRectangle(4, 14, 68, 70);
+        pm.fillRectangle(10, 88, 56, 6);
+        pm.fillRectangle(14, 94, 48, 2);
+
+        // 2. Recessed outer steel chassis tucked behind the conveyor panel (y=12..82, rounded top & bottom)
+        pm.setColor(out);
+        pm.fillRectangle(10, 12, 56, 70);
+        pm.fillRectangle(8, 16, 60, 62);
+        pm.setColor(steelDk);
+        pm.fillRectangle(10, 14, 56, 66);
+        pm.setColor(steelMid);
+        pm.fillRectangle(10, 16, 4, 60);
+        pm.fillRectangle(62, 16, 4, 60);
+
+        // 3. Rounded bolted side-support brackets in the middle slice (y=40..56 -> clean 48px spacing)
+        for (int sx : new int[]{ 2, 64 }) {
+            boolean isLeft = (sx == 2);
+            pm.setColor(out);
+            pm.fillRectangle(sx + (isLeft ? 2 : 0), 40, 8, 16);
+            pm.fillRectangle(sx, 42, 10, 12);
+            pm.setColor(steelMid);
+            pm.fillRectangle(sx + 2, 42, 6, 12);
+            pm.setColor(steelHi);
+            pm.fillRectangle(sx + 2, 42, 6, 2);
+            pm.setColor(steelDk);
+            pm.fillRectangle(sx + 2, 52, 6, 2);
+            pm.setColor(out);     pm.fillRectangle(sx + 4, 46, 2, 2);
+            pm.setColor(steelHi); pm.drawPixel(sx + 4, 46);
+        }
+
+        // 4. Rounded bottom-front steel skirt & twin bolted legs (bottom cap y=72..95)
+        pm.setColor(out);
+        pm.fillRectangle(12, 74, 52, 10);
+        pm.fillRectangle(10, 76, 56, 6);
+        pm.setColor(steelMid); pm.fillRectangle(12, 76, 52, 6);
+        pm.setColor(steelHi);  pm.fillRectangle(14, 76, 48, 2);
+        pm.setColor(steelDk);  pm.fillRectangle(14, 80, 48, 2);
+
+        for (int lx : new int[]{ 16, 50 }) {
+            pm.setColor(out);      pm.fillRectangle(lx, 80, 10, 12);
+            pm.setColor(steelMid); pm.fillRectangle(lx + 2, 82, 6, 8);
+            pm.setColor(steelHi);  pm.fillRectangle(lx + 2, 82, 2, 8);
+            pm.setColor(steelDk);  pm.fillRectangle(lx + 6, 82, 2, 8);
+            pm.setColor(out);      pm.fillRectangle(lx - 2, 88, 14, 4);
+            pm.setColor(steelHi);  pm.fillRectangle(lx, 89, 10, 1);
+            pm.setColor(steelDk);  pm.fillRectangle(lx, 90, 10, 1);
+        }
+        return pm;
+    }
+
     public static Pixmap buildVentPipeSprite() {
         // 24x22 seamless vertical incinerator exhaust vent segment
         Pixmap pm = new Pixmap(24, 22, Pixmap.Format.RGBA8888);
@@ -3015,7 +3129,7 @@ public class PixelArtGenerator {
                 pm.fillRectangle(7, 7, 6, 2);
                 pm.fillTriangle(11, 4, 11, 12, 14, 8);
             }
-            default -> { // Info [i] Gold Badge
+            case 3 -> { // Info [i] Gold Badge
                 pm.setColor(dark); pm.fillCircle(8, 8, 7);
                 pm.setColor(Color.valueOf("FBC531")); pm.fillCircle(8, 8, 6);
                 pm.setColor(Color.valueOf("FFF5B8")); pm.fillRectangle(5, 3, 4, 2);
@@ -3023,6 +3137,87 @@ public class PixelArtGenerator {
                 pm.fillRectangle(7, 4, 2, 2);
                 pm.fillRectangle(7, 7, 2, 5);
             }
+            default -> { // Saves Floppy Disk (iconIdx == 4)
+                pm.setColor(dark);
+                pm.fillRectangle(2, 1, 10, 14);
+                pm.fillRectangle(12, 3, 2, 12);
+                pm.drawPixel(12, 2);
+                pm.setColor(Color.WHITE);
+                pm.fillRectangle(3, 2, 8, 12);
+                pm.fillRectangle(11, 4, 2, 10);
+                pm.drawPixel(11, 3);
+                // Top metal shutter recess + sliding notch
+                pm.setColor(dark);
+                pm.fillRectangle(4, 2, 6, 4);
+                pm.setColor(Color.WHITE);
+                pm.fillRectangle(5, 2, 4, 3);
+                pm.setColor(dark);
+                pm.fillRectangle(7, 3, 1, 2);
+                // Bottom write-on label window
+                pm.setColor(dark);
+                pm.fillRectangle(4, 8, 8, 6);
+                pm.setColor(Color.WHITE);
+                pm.fillRectangle(5, 9, 6, 4);
+                pm.setColor(dark);
+                pm.fillRectangle(6, 10, 4, 1);
+                pm.fillRectangle(6, 12, 3, 1);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildMapSpeedUpButtonSprite() {
+        // 72x22 logical industrial Speed-Up button (drawn 2x = 144x44)
+        int w = 72, h = 22;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color out     = new Color(20 / 255f, 16 / 255f, 24 / 255f, 1f);
+        Color goldHi  = Color.valueOf("FFF2A6");
+        Color goldMid = Color.valueOf("F5A623");
+        Color goldDk  = Color.valueOf("B85E0A");
+        Color wellBg  = Color.valueOf("131C28");
+        Color wellRim = Color.valueOf("2C3E52");
+
+        // Chamfered outer silhouette
+        pm.setColor(out);
+        pm.fillRectangle(3, 0, w - 6, h);
+        pm.fillRectangle(0, 3, w, h - 6);
+        pm.fillRectangle(1, 1, w - 2, h - 2);
+
+        // Golden industrial shell + top/bottom bevels
+        pm.setColor(goldMid);
+        pm.fillRectangle(3, 2, w - 6, h - 4);
+        pm.fillRectangle(2, 3, w - 4, h - 6);
+        pm.setColor(goldHi);
+        pm.fillRectangle(4, 2, w - 8, 2);
+        pm.fillRectangle(2, 4, 2, h - 8);
+        pm.setColor(goldDk);
+        pm.fillRectangle(4, h - 4, w - 8, 2);
+        pm.fillRectangle(w - 4, 4, 2, h - 8);
+
+        // Left recessed fast-forward (>>) icon bay
+        pm.setColor(out);     pm.fillRectangle(4, 4, 20, 14);
+        pm.setColor(wellBg);  pm.fillRectangle(5, 5, 18, 12);
+        pm.setColor(wellRim); pm.fillRectangle(5, 5, 18, 1);
+
+        // Crisp double fast-forward chevrons (>>)
+        for (int ax : new int[]{ 8, 15 }) {
+            pm.setColor(goldDk);
+            pm.fillTriangle(ax, 7, ax, 16, ax + 6, 11);
+            pm.setColor(goldHi);
+            pm.fillTriangle(ax, 6, ax, 15, ax + 6, 10);
+            pm.setColor(Color.WHITE);
+            pm.fillRectangle(ax + 1, 8, 2, 3);
+        }
+
+        // Right recessed label bay for "SPEED UP" / "FAST 3X!"
+        pm.setColor(out);     pm.fillRectangle(25, 4, 43, 14);
+        pm.setColor(wellBg);  pm.fillRectangle(26, 5, 41, 12);
+        pm.setColor(wellRim); pm.fillRectangle(26, 5, 41, 1);
+
+        // Corner rivets
+        for (int[] rv : new int[][]{{3,3},{w-5,3},{3,h-5},{w-5,h-5}}) {
+            pm.setColor(out);    pm.fillRectangle(rv[0], rv[1], 2, 2);
+            pm.setColor(goldHi); pm.drawPixel(rv[0], rv[1]);
         }
         return pm;
     }
