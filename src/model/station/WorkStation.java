@@ -11,6 +11,8 @@ public class WorkStation implements Renderable {
     private double y;
     private WasteItem storedItem;
     private double progress;
+    private int upgradeLevel = 0;
+    private int maxHealth = 100;
     private int health = 100;
     private boolean wrongItemProcessing = false;
     private boolean justBrokeFromWrongItem = false;
@@ -33,10 +35,24 @@ public class WorkStation implements Renderable {
         }
     }
 
+    public void setUpgradeLevel(int level) {
+        int clamped = Math.max(0, Math.min(10, level));
+        int newMax = 100 + (clamped * 25);
+        if (this.maxHealth != newMax) {
+            if (this.health >= this.maxHealth) {
+                this.health = newMax;
+            } else if (this.health > 0) {
+                this.health = Math.min(newMax, (int) Math.round(((double) this.health / Math.max(1, this.maxHealth)) * newMax));
+            }
+            this.maxHealth = newMax;
+        }
+        this.upgradeLevel = clamped;
+    }
+
     public boolean updateTick() {
         if (health <= 0) return false;
         if (storedItem != null && progress < MAX_PROGRESS) {
-            double healthFactor = Math.max(0.25, health / 100.0);
+            double healthFactor = Math.max(0.25, (double) health / Math.max(1, maxHealth));
             progress += healthFactor;
             if (progress >= MAX_PROGRESS) {
                 progress = MAX_PROGRESS;
@@ -55,7 +71,7 @@ public class WorkStation implements Renderable {
     public void boostProcess() {
         if (health <= 0 || wrongItemProcessing) return;
         if (storedItem != null && progress < MAX_PROGRESS) {
-            double healthFactor = Math.max(0.25, health / 100.0);
+            double healthFactor = Math.max(0.25, (double) health / Math.max(1, maxHealth));
             progress = Math.min(MAX_PROGRESS, progress + (18.0 * healthFactor));
             if (progress >= MAX_PROGRESS) {
                 storedItem.applyStation(this.type);
@@ -68,12 +84,15 @@ public class WorkStation implements Renderable {
     }
 
     public void repairFull() {
-        this.health = 100;
+        this.health = this.maxHealth;
         this.wrongItemProcessing = false;
         this.justBrokeFromWrongItem = false;
     }
 
+    public int getUpgradeLevel() { return upgradeLevel; }
     public int getHealth() { return health; }
+    public int getMaxHealth() { return maxHealth; }
+    public float getHealthRatio() { return Math.max(0f, Math.min(1f, (float) health / Math.max(1, maxHealth))); }
     public boolean isBroken() { return health <= 0; }
     public boolean isWrongItemProcessing() { return wrongItemProcessing; }
 

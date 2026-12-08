@@ -28,3 +28,14 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+# JVM Crash Logs
+hs_err_pid*.log
+replay_pid*.log
+
+# Local Saves & User Settings
+scrapyard_slot_*.properties
+scrapyard_last_slot.properties
+scrapyard_save.properties
+scrapyard_controls.properties
+*.scysave

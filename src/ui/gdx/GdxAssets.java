@@ -24,6 +24,9 @@ public class GdxAssets {
     public final BitmapFont fontLarge;
 
     public final Texture whitePixel;
+    public final Texture ditherCheckerTexture;
+    public final Texture vignetteTexture;
+    public final Texture epilepsyBokehTexture;
     public final Texture floorTileA;
     public final Texture floorTileB;
     public final Texture botTexture;
@@ -95,6 +98,7 @@ public class GdxAssets {
 
     public final Texture menuBgTexture;
     public final Texture menuStageBgTexture;
+    public final Texture shopBgTexture;
     public final Texture menuConsoleTexture;
     public final Texture iconPlayTexture;
     public final Texture iconSavesTexture;
@@ -136,9 +140,12 @@ public class GdxAssets {
     public TextureRegion[][] playerEyesBlink = new TextureRegion[2][];
     public TextureRegion[] playerEyesIris, playerEyesShine;
     public TextureRegion[][] playerFaceFeatures = new TextureRegion[7][];
-    public TextureRegion[][] playerHairFront  = new TextureRegion[7][];
-    public TextureRegion[][] playerHairDetail = new TextureRegion[7][];
-    public TextureRegion[][] playerHairBack   = new TextureRegion[7][];
+    public TextureRegion[][] playerHairFront  = new TextureRegion[8][];
+    public TextureRegion[][] playerHairDetail = new TextureRegion[8][];
+    public TextureRegion[][] playerHairBack   = new TextureRegion[8][];
+    public TextureRegion[] botChassis, botDetail, botEyes, botBeacon;
+    public TextureRegion[] botTreadLeft, botTreadRight, botArmLeft, botArmRight;
+    public TextureRegion[] driverBody, driverEyesOpen, driverEyesSleep, driverHat, driverHighlightMask;
     public TextureRegion[] playerPonytailTie;
     public TextureRegion[][][] playerSuitBase = new TextureRegion[2][6][];
     public TextureRegion[][][] playerSuitDetail = new TextureRegion[2][6][];
@@ -210,6 +217,10 @@ public class GdxAssets {
         fontLarge.getData().setScale(2.0f);
 
         whitePixel = createSolidTexture(1, 1, Color.WHITE);
+        ditherCheckerTexture = createCheckerDitherTexture();
+        vignetteTexture = createSmoothVignetteTexture();
+        epilepsyBokehTexture = PixelArtGenerator.loadOrCreate("ui/epilepsy_bokeh.png", this::createBokehPixmap);
+        epilepsyBokehTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         floorTileA = PixelArtGenerator.loadOrCreate("stations/floor_tile_a.png",
                 () -> createTilePixmap(new Color(0.14f, 0.19f, 0.22f, 1f), new Color(0.12f, 0.16f, 0.19f, 1f)));
         floorTileB = PixelArtGenerator.loadOrCreate("stations/floor_tile_b.png",
@@ -291,6 +302,7 @@ public class GdxAssets {
 
         menuBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_bg.png", PixelArtGenerator::buildMenuBgSprite);
         menuStageBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_stage_bg.png", PixelArtGenerator::buildMenuStageBgSprite);
+        shopBgTexture = PixelArtGenerator.loadOrCreate("ui/shop_bg.png", this::createShopBgPixmap);
         menuConsoleTexture = PixelArtGenerator.loadOrCreate("ui/menu_console.png", PixelArtGenerator::buildMenuConsoleSprite);
         iconPlayTexture = PixelArtGenerator.loadOrCreate("ui/icon_play.png", () -> PixelArtGenerator.buildMenuIconSprite(0));
         iconSavesTexture = PixelArtGenerator.loadOrCreate("ui/icon_saves.png", () -> PixelArtGenerator.buildMenuIconSprite(4));
@@ -448,6 +460,63 @@ public class GdxAssets {
         return new NinePatch(tex, sx, sx, sy, sy);
     }
 
+    private Texture createCheckerDitherTexture() {
+        Pixmap pm = new Pixmap(2, 2, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        pm.setColor(0f, 0f, 0f, 0f);
+        pm.fill();
+        pm.setColor(Color.WHITE);
+        pm.drawPixel(0, 0);
+        pm.drawPixel(1, 1);
+        Texture tex = new Texture(pm);
+        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        tex.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+        pm.dispose();
+        return tex;
+    }
+
+    private Pixmap createBokehPixmap() {
+        int size = 256;
+        Pixmap pm = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++) {
+            float ny = (y - half) / half;
+            for (int x = 0; x < size; x++) {
+                float nx = (x - half) / half;
+                float dist = (float) Math.hypot(nx, ny);
+                float t = Math.max(0f, Math.min(1f, 1f - dist));
+                float alpha = t * t * (3f - 2f * t);
+                pm.setColor(1f, 1f, 1f, alpha);
+                pm.drawPixel(x, y);
+            }
+        }
+        return pm;
+    }
+
+    private Texture createSmoothVignetteTexture() {
+        int size = 128;
+        Pixmap pm = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++) {
+            float ny = (y - half) / half;
+            for (int x = 0; x < size; x++) {
+                float nx = (x - half) / half;
+                float dist = (float) Math.hypot(nx, ny);
+                float t = Math.max(0f, Math.min(1f, (dist - 0.38f) / 1.02f));
+                float smooth = t * t * (3f - 2f * t);
+                pm.setColor(1f, 1f, 1f, smooth);
+                pm.drawPixel(x, y);
+            }
+        }
+        Texture tex = new Texture(pm);
+        tex.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        tex.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
+        pm.dispose();
+        return tex;
+    }
+
     private Texture createSolidTexture(int w, int h, Color c) {
         Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
         pm.setColor(c);
@@ -467,6 +536,106 @@ public class GdxAssets {
         pm.fillCircle(40, 5, 1);
         pm.fillCircle(5, 40, 1);
         pm.fillCircle(40, 40, 1);
+        return pm;
+    }
+
+    private Pixmap createShopBgPixmap() {
+        Pixmap pm = new Pixmap(450, 260, Pixmap.Format.RGBA8888);
+        Color wallBase = new Color(0.08f, 0.11f, 0.16f, 1f);
+        Color wallRib  = new Color(0.10f, 0.14f, 0.20f, 1f);
+        Color wallDk   = new Color(0.05f, 0.08f, 0.12f, 1f);
+        Color girder   = new Color(0.16f, 0.21f, 0.28f, 1f);
+        Color girderHi = new Color(0.24f, 0.31f, 0.40f, 1f);
+        Color girderDk = new Color(0.09f, 0.12f, 0.17f, 1f);
+        Color outline  = new Color(0.04f, 0.05f, 0.08f, 1f);
+        Color shelf    = new Color(0.20f, 0.25f, 0.32f, 1f);
+        Color gold     = new Color(0.95f, 0.74f, 0.18f, 1f);
+        Color goldSh   = new Color(0.68f, 0.48f, 0.10f, 1f);
+        Color crate    = new Color(0.62f, 0.38f, 0.18f, 1f);
+        Color crateSh  = new Color(0.42f, 0.24f, 0.11f, 1f);
+        Color cyanGlow = new Color(0.18f, 0.80f, 0.88f, 1f);
+        Color emGlow   = new Color(0.18f, 0.76f, 0.46f, 1f);
+
+        // 1. Corrugated dark-steel workshop wall
+        pm.setColor(wallBase);
+        pm.fill();
+        for (int x = 0; x < 450; x += 12) {
+            pm.setColor(wallRib);
+            pm.fillRectangle(x, 18, 4, 218);
+            pm.setColor(wallDk);
+            pm.fillRectangle(x + 10, 18, 2, 218);
+        }
+        // Horizontal wall seams
+        pm.setColor(wallDk);
+        pm.fillRectangle(0, 86, 450, 2);
+        pm.fillRectangle(0, 162, 450, 2);
+
+        // 2. Left & right riveted workshop shelving bays (clearly visible in the margins)
+        int[] bayX = { 4, 412 };
+        for (int bx : bayX) {
+            pm.setColor(wallDk);
+            pm.fillRectangle(bx, 18, 34, 218);
+            pm.setColor(girder);
+            pm.fillRectangle(bx, 18, 4, 218);
+            pm.fillRectangle(bx + 30, 18, 4, 218);
+            pm.setColor(girderHi);
+            pm.fillRectangle(bx + 1, 18, 1, 218);
+            pm.fillRectangle(bx + 31, 18, 1, 218);
+
+            for (int sy : new int[]{ 58, 108, 158, 208 }) {
+                pm.setColor(outline);
+                pm.fillRectangle(bx, sy, 34, 6);
+                pm.setColor(shelf);
+                pm.fillRectangle(bx + 1, sy + 1, 32, 3);
+                pm.setColor(girderHi);
+                pm.fillRectangle(bx + 1, sy + 1, 32, 1);
+            }
+        }
+
+        // 3. Riveted overhead steel ceiling truss + 3 hanging warm lamps
+        pm.setColor(girderDk);
+        pm.fillRectangle(0, 0, 450, 16);
+        pm.setColor(girder);
+        pm.fillRectangle(0, 2, 450, 11);
+        pm.setColor(girderHi);
+        pm.fillRectangle(0, 2, 450, 2);
+        pm.setColor(outline);
+        pm.fillRectangle(0, 14, 450, 2);
+        for (int rx = 12; rx < 444; rx += 24) {
+            pm.setColor(girderHi);
+            pm.fillRectangle(rx, 6, 2, 2);
+            pm.setColor(girderDk);
+            pm.fillRectangle(rx + 12, 6, 2, 2);
+        }
+
+        int[] lampXs = { 21, 225, 429 };
+        for (int lx : lampXs) {
+            pm.setColor(outline);
+            pm.fillRectangle(lx - 11, 14, 22, 6);
+            pm.setColor(girderHi);
+            pm.fillRectangle(lx - 9, 15, 18, 3);
+            pm.setColor(new Color(1f, 0.94f, 0.72f, 1f));
+            pm.fillRectangle(lx - 7, 18, 14, 2);
+        }
+
+        // 4. Concrete floor deck + industrial hazard-stripe baseboard
+        pm.setColor(outline);
+        pm.fillRectangle(0, 234, 450, 2);
+        for (int x = 0; x < 450; x++) {
+            for (int y = 236; y < 241; y++) {
+                boolean yellowStripe = ((x + y) / 6) % 2 == 0;
+                pm.setColor(yellowStripe ? gold : outline);
+                pm.drawPixel(x, y);
+            }
+        }
+        pm.setColor(outline);
+        pm.fillRectangle(0, 241, 450, 2);
+        pm.setColor(new Color(0.11f, 0.14f, 0.18f, 1f));
+        pm.fillRectangle(0, 243, 450, 17);
+        pm.setColor(new Color(0.14f, 0.18f, 0.23f, 1f));
+        for (int gx = 0; gx < 450; gx += 18) {
+            pm.fillRectangle(gx, 244, 14, 15);
+        }
         return pm;
     }
 
@@ -600,6 +769,71 @@ public class GdxAssets {
         return dst;
     }
 
+    private TextureRegion[] buildDilatedMaskFromParts(String bodySubPath, String hatSubPath) {
+        Pixmap bodyPm = loadPartPixmapIfExists(bodySubPath);
+        Pixmap hatPm  = loadPartPixmapIfExists(hatSubPath);
+        int w = 32;
+        int rowH = 40; // Matches 32x120 headgear rows (+8px headroom)
+        boolean[][] opaque = new boolean[w][rowH * 3];
+
+        stampOpaqueMask(bodyPm, opaque, rowH);
+        stampOpaqueMask(hatPm,  opaque, rowH);
+        if (bodyPm != null) bodyPm.dispose();
+        if (hatPm != null)  hatPm.dispose();
+
+        Pixmap maskPm = new Pixmap(w, rowH * 3, Pixmap.Format.RGBA8888);
+        maskPm.setColor(Color.WHITE);
+        for (int row = 0; row < 3; row++) {
+            int yBase = row * rowH;
+            for (int ly = 0; ly < rowH; ly++) {
+                for (int x = 0; x < w; x++) {
+                    if (!opaque[x][yBase + ly]) continue;
+                    for (int dy = -1; dy <= 1; dy++) {
+                        int ny = ly + dy;
+                        if (ny < 0 || ny >= rowH) continue;
+                        for (int dx = -1; dx <= 1; dx++) {
+                            int nx = x + dx;
+                            if (nx >= 0 && nx < w) {
+                                maskPm.drawPixel(nx, yBase + ny);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Texture tex = new Texture(maskPm);
+        tex.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        maskPm.dispose();
+        playerPartTextures.add(tex);
+        return sliceThreeRowSheet(tex);
+    }
+
+    private Pixmap loadPartPixmapIfExists(String subPath) {
+        String rel = "player/parts/" + subPath;
+        FileHandle fh = Gdx.files.local("src/assets/" + rel);
+        if (!fh.exists()) fh = Gdx.files.local("assets/" + rel);
+        return fh.exists() ? new Pixmap(fh) : null;
+    }
+
+    private void stampOpaqueMask(Pixmap src, boolean[][] dst, int dstRowH) {
+        if (src == null || src.getHeight() < 3) return;
+        int srcW = Math.min(32, src.getWidth());
+        int srcRowH = src.getHeight() / 3;
+        int yShift = Math.max(0, dstRowH - srcRowH);
+        for (int row = 0; row < 3; row++) {
+            for (int ly = 0; ly < srcRowH; ly++) {
+                int dy = ly + yShift;
+                if (dy < 0 || dy >= dstRowH) continue;
+                for (int x = 0; x < srcW; x++) {
+                    int rgba = src.getPixel(x, row * srcRowH + ly);
+                    if ((rgba & 0xFF) > 20) {
+                        dst[x][row * dstRowH + dy] = true;
+                    }
+                }
+            }
+        }
+    }
+
     private void buildCosmeticSprites() {
         playerShadow = PixelArtGenerator.loadOrCreate("player/parts/base/shadow.png", PlayerSpriteGenerator::buildShadow);
         playerPartTextures.add(playerShadow);
@@ -632,7 +866,7 @@ public class GdxAssets {
             playerFaceFeatures[f] = loadPlayerPartSheet("face/face_" + faceNames[f] + ".png", () -> PlayerSpriteGenerator.buildFaceFeature(fi));
         }
 
-        String[] hairNames = { "short", "spiky", "sweep", "ponytail", "long", "curly", "part" };
+        String[] hairNames = { "short", "spiky", "sweep", "ponytail", "long", "curly", "part", "bald" };
         for (int h = 0; h < hairNames.length; h++) {
             final int hi = h;
             playerHairFront[h]  = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + ".png", () -> PlayerSpriteGenerator.buildHairFront(hi));
@@ -641,6 +875,24 @@ public class GdxAssets {
                 playerHairBack[h] = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + "_back.png", () -> PlayerSpriteGenerator.buildHairBack(hi));
             }
         }
+
+        // CleanerBot 3-row (Front / Side-Right / Back) editable sprites
+        botChassis = loadPlayerPartSheet("bot/bot_chassis.png", PlayerSpriteGenerator::buildBotChassis);
+        botDetail  = loadPlayerPartSheet("bot/bot_detail.png",  PlayerSpriteGenerator::buildBotDetail);
+        botEyes    = loadPlayerPartSheet("bot/bot_eyes.png",    PlayerSpriteGenerator::buildBotEyes);
+        botBeacon  = loadPlayerPartSheet("bot/bot_beacon.png",  PlayerSpriteGenerator::buildBotBeacon);
+
+        botTreadLeft  = loadPlayerPartSheet("bot/bot_tread_left.png",  () -> PlayerSpriteGenerator.buildBotTread(false));
+        botTreadRight = loadPlayerPartSheet("bot/bot_tread_right.png", () -> PlayerSpriteGenerator.buildBotTread(true));
+        botArmLeft    = loadPlayerPartSheet("bot/bot_arm_left.png",    () -> PlayerSpriteGenerator.buildBotArm(false));
+        botArmRight   = loadPlayerPartSheet("bot/bot_arm_right.png",   () -> PlayerSpriteGenerator.buildBotArm(true));
+
+        // Forklift Driver 3-row player-avatar format sprites + auto-built pixel outline mask
+        driverBody      = loadPlayerPartSheet("driver/driver_body.png",       PlayerSpriteGenerator::buildDriverBody);
+        driverEyesOpen  = loadPlayerPartSheet("driver/driver_eyes_open.png",  PlayerSpriteGenerator::buildDriverEyesOpen);
+        driverEyesSleep = loadPlayerPartSheet("driver/driver_eyes_sleep.png", PlayerSpriteGenerator::buildDriverEyesSleep);
+        driverHat       = loadPlayerHeadgearSheet("driver/driver_hat.png",    PlayerSpriteGenerator::buildDriverHat);
+        driverHighlightMask = buildDilatedMaskFromParts("driver/driver_body.png", "driver/driver_hat.png");
         playerPonytailTie = loadPlayerHeadgearSheet("hair/hair_ponytail_tie.png", PlayerSpriteGenerator::buildHairPonytailTie);
 
         String[] suitNames = { "overalls", "jacket", "vest", "hoodie", "labcoat", "tshirt" };
@@ -1238,11 +1490,15 @@ public class GdxAssets {
         int numSamples = (int) (sampleRate * durationSec);
         byte[] pcm = new byte[numSamples * 2];
 
+        double phase = 0.0;
+        double attackSamples = Math.max(1.0, sampleRate * 0.003);
         for (int i = 0; i < numSamples; i++) {
             double progress = (double) i / numSamples;
             double freq = startFreq + (endFreq - startFreq) * progress;
-            double env = 1.0 - progress;
-            short val = (short) (Math.sin(2.0 * Math.PI * freq * i / sampleRate) * 14000 * env);
+            phase += 2.0 * Math.PI * freq / sampleRate;
+            double attack = Math.min(1.0, i / attackSamples);
+            double env = attack * (1.0 - progress);
+            short val = (short) (Math.sin(phase) * 9000.0 * env);
             pcm[i * 2] = (byte) (val & 0xff);
             pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
         }
@@ -1283,6 +1539,9 @@ public class GdxAssets {
         fontMedium.dispose();
         fontLarge.dispose();
         whitePixel.dispose();
+        ditherCheckerTexture.dispose();
+        vignetteTexture.dispose();
+        epilepsyBokehTexture.dispose();
         floorTileA.dispose();
         floorTileB.dispose();
         botTexture.dispose();
@@ -1330,6 +1589,7 @@ public class GdxAssets {
 
         menuBgTexture.dispose();
         menuStageBgTexture.dispose();
+        shopBgTexture.dispose();
         menuConsoleTexture.dispose();
         iconPlayTexture.dispose();
         iconSavesTexture.dispose();

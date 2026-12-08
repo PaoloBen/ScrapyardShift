@@ -498,6 +498,32 @@ public class PlayerSpriteGenerator {
                 // Back center part crease
                 r(pm, 2, 15, 5, 2, 5, DK);
             }
+            case 7 -> { // Smooth Bald Scalp Cap (tinted with skinColor instead of hairColor!)
+                // Clear default Row 2 hair cap so back view uses a clean bald dome
+                pm.setBlending(Pixmap.Blending.None);
+                r(pm, 2, 0, 0, 32, 32, new Color(0, 0, 0, 0));
+                pm.setBlending(Pixmap.Blending.SourceOver);
+
+                for (int row = 0; row < 3; row++) {
+                    // Clean dome crown matching head contour
+                    r(pm, row, 10, 5, 12, 4, OUT);
+                    r(pm, row, 9, 6, 14, 3, OUT);
+                    r(pm, row, 10, 6, 12, 3, MID);
+                    r(pm, row, 9, 7, 14, 2, MID);
+                    // Crisp glossy bald specular shine
+                    if (row == 1) {
+                        r(pm, row, 15, 6, 5, 1, HI);
+                        r(pm, row, 17, 7, 4, 1, HI);
+                        r(pm, row, 9, 7, 2, 2, SH);
+                    } else {
+                        r(pm, row, 11, 6, 5, 1, HI);
+                        r(pm, row, 12, 7, 3, 1, HI);
+                        if (row == 2) {
+                            r(pm, row, 10, 15, 12, 2, SH);
+                        }
+                    }
+                }
+            }
         }
         return pm;
     }
@@ -992,6 +1018,286 @@ public class PlayerSpriteGenerator {
                     }
                 }
             }
+        }
+        return pm;
+    }
+
+    // ==================== 8. CLEANERBOT (32x96 3-ROW: FRONT / SIDE-RIGHT / BACK) ====================
+
+    public static Pixmap buildBotChassis() {
+        // Grayscale tintable shell (auto-tinted Blue Lv.1-2 / Teal Lv.3-6 / Gold Lv.7+)
+        Pixmap pm = newSheet();
+        for (int row = 0; row < 3; row++) {
+            boolean side = (row == 1);
+            // Head housing
+            int hx = side ? 10 : 9;
+            int hw = side ? 12 : 14;
+            chamferBox(pm, row, hx, 7, hw, 10, OUT);
+            r(pm, row, hx + 1, 8, hw - 2, 8, MID);
+            r(pm, row, hx + 2, 8, hw - 4, 2, HI);
+            r(pm, row, hx + 1, 14, hw - 2, 2, SH);
+
+            // Torso chassis
+            int bx = side ? 9 : 8;
+            int bw = side ? 14 : 16;
+            chamferBox(pm, row, bx, 16, bw, 11, OUT);
+            r(pm, row, bx + 1, 17, bw - 2, 9, MID);
+            r(pm, row, bx + 2, 17, bw - 4, 2, HI);
+            r(pm, row, bx + 1, 24, bw - 2, 2, SH);
+            if (side) {
+                r(pm, row, bx + 1, 18, 2, 7, SH);
+                r(pm, row, bx + bw - 3, 18, 2, 6, HI);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildBotDetail() {
+        // Untinted torso/head details only (treads & mechanical arms live in separate limb sheets)
+        Pixmap pm = newSheet();
+        Color steelHi  = Color.valueOf("B2C2D4");
+        Color steelMid = Color.valueOf("687687");
+        Color steelDk  = Color.valueOf("323A45");
+        Color visorBg  = Color.valueOf("0D1620");
+        Color caution  = Color.valueOf("FBC531");
+        Color cautSh   = Color.valueOf("C98A0C");
+
+        for (int row = 0; row < 3; row++) {
+            boolean side = (row == 1);
+            // Antenna mast + base collar (bulb lives in buildBotEyes / buildBotBeacon)
+            r(pm, row, 15, 3, 2, 5, OUT);
+            r(pm, row, 15, 4, 1, 3, steelHi);
+            r(pm, row, 13, 6, 6, 2, OUT);
+            r(pm, row, 14, 6, 4, 1, steelMid);
+
+            if (row == 0) {
+                r(pm, row, 10, 9, 12, 6, OUT);
+                r(pm, row, 11, 10, 10, 4, visorBg);
+                r(pm, row, 12, 19, 8, 5, OUT);
+                r(pm, row, 13, 20, 6, 3, caution);
+                r(pm, row, 13, 22, 6, 1, cautSh);
+            } else if (side) {
+                r(pm, row, 14, 9, 8, 6, OUT);
+                r(pm, row, 15, 10, 6, 4, visorBg);
+                r(pm, row, 11, 19, 5, 4, OUT);
+                r(pm, row, 12, 20, 3, 2, steelDk);
+                r(pm, row, 17, 19, 4, 4, OUT);
+                r(pm, row, 18, 20, 2, 2, caution);
+            } else {
+                r(pm, row, 11, 10, 10, 4, OUT);
+                r(pm, row, 12, 11, 8, 2, steelDk);
+                r(pm, row, 11, 18, 10, 6, OUT);
+                r(pm, row, 12, 19, 8, 4, steelMid);
+                r(pm, row, 13, 20, 6, 1, steelDk);
+                r(pm, row, 13, 22, 6, 1, steelDk);
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildBotTread(boolean isRight) {
+        Pixmap pm = newSheet();
+        Color steelHi  = Color.valueOf("9DB0C4");
+        Color steelMid = Color.valueOf("5B6778");
+        Color steelDk  = Color.valueOf("323A45");
+        Color tread    = Color.valueOf("222730");
+        Color treadDk  = Color.valueOf("171B22");
+
+        // Row 0 (Front) & Row 2 (Back)
+        int bx = isRight ? 19 : 7;
+        for (int row : new int[]{ 0, 2 }) {
+            chamferBox(pm, row, bx, 25, 6, 5, OUT);
+            r(pm, row, bx + 1, 26, 4, 3, row == 0 ? tread : treadDk);
+            r(pm, row, bx + 1, 26, 4, 1, row == 0 ? steelMid : steelDk);
+            if (row == 0) {
+                p(pm, row, bx + 2, 27, steelHi);
+                p(pm, row, bx + 4, 27, steelHi);
+            }
+        }
+
+        // Row 1 (Side-Right): near tread (brighter, front) & far tread (darker, behind)
+        int sx = isRight ? 10 : 14;
+        chamferBox(pm, 1, sx, 25, 9, 5, OUT);
+        r(pm, 1, sx + 1, 26, 7, 3, isRight ? tread : treadDk);
+        r(pm, 1, sx + 1, 26, 7, 1, isRight ? steelDk : treadDk);
+        r(pm, 1, sx + 2, 27, 2, 2, isRight ? steelHi : steelMid);
+        r(pm, 1, sx + 5, 27, 2, 2, isRight ? steelHi : steelMid);
+        return pm;
+    }
+
+    public static Pixmap buildBotArm(boolean isRight) {
+        Pixmap pm = newSheet();
+        Color steelHi  = Color.valueOf("C4D4E4");
+        Color steelMid = Color.valueOf("768596");
+        Color steelDk  = Color.valueOf("434E5C");
+        Color joint    = Color.valueOf("FBC531");
+
+        // Row 0 (Front): articulated shoulder + mechanical pincer claw
+        int fx = isRight ? 23 : 4;
+        r(pm, 0, isRight ? 22 : 7, 18, 3, 3, OUT);
+        p(pm, 0, isRight ? 23 : 8, 19, joint);
+        chamferBox(pm, 0, fx, 19, 5, 5, OUT);
+        r(pm, 0, fx + 1, 20, 3, 3, steelMid);
+        p(pm, 0, isRight ? fx + 2 : fx + 1, 20, steelHi);
+        p(pm, 0, fx + 2, 23, OUT); // Pincer notch
+
+        // Row 1 (Side-Right): far arm reaches ahead (behind body); near arm hinges at chassis side
+        if (isRight) {
+            r(pm, 1, 12, 19, 4, 4, OUT);
+            r(pm, 1, 13, 20, 2, 2, joint);
+            r(pm, 1, 15, 20, 6, 4, OUT);
+            r(pm, 1, 16, 21, 4, 2, steelMid);
+            r(pm, 1, 16, 21, 3, 1, steelHi);
+            p(pm, 1, 20, 21, steelHi);
+            p(pm, 1, 20, 23, steelDk);
+        } else {
+            r(pm, 1, 20, 19, 7, 4, OUT);
+            r(pm, 1, 21, 20, 5, 2, steelDk);
+            p(pm, 1, 24, 20, steelMid);
+            p(pm, 1, 26, 21, OUT);
+        }
+
+        // Row 2 (Back): shaded side pincers
+        int bx = isRight ? 23 : 4;
+        chamferBox(pm, 2, bx, 18, 5, 5, OUT);
+        r(pm, 2, bx + 1, 19, 3, 3, steelDk);
+        p(pm, 2, bx + 1, 19, steelMid);
+        return pm;
+    }
+
+    public static Pixmap buildBotEyes() {
+        // Grayscale LED eyes (tinted cyan/green live)
+        Pixmap pm = newSheet();
+        // Front glowing eyes
+        r(pm, 0, 12, 11, 3, 2, MID); p(pm, 0, 12, 11, HI);
+        r(pm, 0, 17, 11, 3, 2, MID); p(pm, 0, 17, 11, HI);
+        // Side-Right glowing eyes
+        r(pm, 1, 16, 11, 2, 2, MID); p(pm, 1, 16, 11, HI);
+        r(pm, 1, 19, 11, 2, 2, MID); p(pm, 1, 19, 11, HI);
+        return pm;
+    }
+
+    public static Pixmap buildBotBeacon() {
+        // Grayscale top antenna bulb (tinted pulsing red/yellow live)
+        Pixmap pm = newSheet();
+        for (int row = 0; row < 3; row++) {
+            chamferBox(pm, row, 14, 1, 4, 3, OUT);
+            r(pm, row, 15, 2, 2, 1, HI);
+        }
+        return pm;
+    }
+
+    // ==================== 9. FORKLIFT DRIVER (PLAYER-AVATAR 3-ROW FORMAT) ====================
+
+    public static Pixmap buildDriverBody() {
+        // Matches player avatar 32x96 layout: chibi head + blue operator overalls + hi-vis straps + steering hand
+        Pixmap pm = newSheet();
+        Color skinHi  = Color.valueOf("FAD4B4");
+        Color skinMid = Color.valueOf("EAB78B");
+        Color skinSh  = Color.valueOf("C48A5E");
+        Color shirtHi = Color.valueOf("4FA3E0");
+        Color shirtMd = Color.valueOf("2C7CC4");
+        Color shirtSh = Color.valueOf("1B4E85");
+        Color strap   = Color.valueOf("FBC531");
+        Color strapSh = Color.valueOf("C98A0C");
+        Color belt    = Color.valueOf("2A313D");
+
+        for (int row = 0; row < 3; row++) {
+            // 1. Torso & hi-vis overalls (same coordinates as male player avatar)
+            drawSoulTorso(pm, row, false, shirtMd, shirtHi, shirtSh, belt);
+            if (row == 1) {
+                r(pm, row, 14, 19, 2, 5, strap);
+                p(pm, row, 14, 23, strapSh);
+                // Steering hand reaching forward
+                chamferBox(pm, row, 20, 20, 4, 4, OUT);
+                r(pm, row, 21, 21, 2, 2, skinMid);
+                p(pm, row, 21, 21, skinHi);
+            } else {
+                r(pm, row, 10, 19, 2, 5, strap); p(pm, row, 10, 23, strapSh);
+                r(pm, row, 20, 19, 2, 5, strap); p(pm, row, 21, 23, strapSh);
+                chamferBox(pm, row, 5, 20, 4, 4, OUT);  r(pm, row, 6, 21, 2, 2, skinMid);
+                chamferBox(pm, row, 23, 20, 4, 4, OUT); r(pm, row, 24, 21, 2, 2, skinMid);
+            }
+
+            // 2. Neck, ears, & Soul Knight chibi head
+            r(pm, row, 13, 17, 6, 3, OUT);
+            r(pm, row, 14, 18, 4, 2, skinSh);
+            if (row != 1) {
+                r(pm, row, 6, 12, 3, 4, OUT);  r(pm, row, 7, 13, 2, 2, skinMid);
+                r(pm, row, 23, 12, 3, 4, OUT); r(pm, row, 23, 13, 2, 2, skinMid);
+            } else {
+                r(pm, row, 6, 12, 4, 4, OUT);  r(pm, row, 7, 13, 2, 2, skinMid);
+            }
+            r(pm, row, 10, 6, 12, 13, OUT);
+            r(pm, row, 9, 7, 14, 11, OUT);
+            r(pm, row, 8, 8, 16, 9, OUT);
+            r(pm, row, 10, 7, 12, 11, skinMid);
+            r(pm, row, 9, 8, 14, 9, skinMid);
+            r(pm, row, 11, 7, 10, 2, skinHi);
+            r(pm, row, 10, 17, 12, 1, skinSh);
+            if (row == 1) {
+                r(pm, row, 19, 8, 3, 8, skinHi);
+                r(pm, row, 9, 8, 2, 9, skinSh);
+                // Short dark hair peeking under the back of the hardhat
+                r(pm, row, 8, 9, 4, 3, Color.valueOf("3A2A20"));
+            } else if (row == 2) {
+                r(pm, row, 9, 9, 14, 6, Color.valueOf("3A2A20"));
+                r(pm, row, 10, 14, 12, 2, Color.valueOf("241812"));
+            }
+        }
+        return pm;
+    }
+
+    public static Pixmap buildDriverEyesOpen() {
+        Pixmap pm = newSheet();
+        Color iris = Color.valueOf("2B1E16");
+        // Row 0 (Front)
+        r(pm, 0, 11, 11, 3, 1, OUT); r(pm, 0, 18, 11, 3, 1, OUT);
+        r(pm, 0, 11, 12, 3, 3, Color.WHITE); r(pm, 0, 18, 12, 3, 3, Color.WHITE);
+        r(pm, 0, 12, 12, 2, 3, iris); r(pm, 0, 18, 12, 2, 3, iris);
+        p(pm, 0, 12, 12, Color.WHITE); p(pm, 0, 19, 12, Color.WHITE);
+        // Row 1 (Side-Right)
+        r(pm, 1, 13, 11, 3, 1, OUT); r(pm, 1, 19, 11, 2, 1, OUT);
+        r(pm, 1, 13, 12, 3, 3, Color.WHITE); r(pm, 1, 19, 12, 2, 3, Color.WHITE);
+        r(pm, 1, 14, 12, 2, 3, iris); r(pm, 1, 19, 12, 2, 3, iris);
+        p(pm, 1, 14, 12, Color.WHITE); p(pm, 1, 19, 12, Color.WHITE);
+        return pm;
+    }
+
+    public static Pixmap buildDriverEyesSleep() {
+        Pixmap pm = newSheet();
+        // Closed sleepy eyelids
+        r(pm, 0, 11, 13, 3, 1, OUT); r(pm, 0, 18, 13, 3, 1, OUT);
+        r(pm, 1, 13, 13, 3, 1, OUT); r(pm, 1, 19, 13, 2, 1, OUT);
+        return pm;
+    }
+
+    public static Pixmap buildDriverHat() {
+        // Classic safety-yellow hardhat matching player hat proportions
+        Pixmap pm = newSheet();
+        Color hi  = Color.valueOf("FFF08A");
+        Color mid = Color.valueOf("FBC531");
+        Color sh  = Color.valueOf("C98A0C");
+        for (int row = 0; row < 3; row++) {
+            r(pm, row, 9, 2, 14, 7, OUT);
+            r(pm, row, 7, 4, 18, 5, OUT);
+            r(pm, row, 10, 3, 12, 5, mid);
+            r(pm, row, 8, 5, 16, 3, mid);
+            r(pm, row, 8, 7, 16, 1, sh);
+            r(pm, row, 13, 1, 6, 7, OUT);
+            r(pm, row, 14, 2, 4, 6, hi);
+            if (row == 0) {
+                r(pm, row, 14, 5, 4, 3, OUT);
+                r(pm, row, 15, 6, 2, 2, hi);
+            } else if (row == 1) {
+                r(pm, row, 21, 5, 3, 3, OUT);
+                r(pm, row, 22, 6, 2, 2, hi);
+            }
+            int bx = (row == 1) ? 5 : 4;
+            int bw = (row == 1) ? 23 : 24;
+            r(pm, row, bx, 8, bw, 3, OUT);
+            r(pm, row, bx + 1, 9, bw - 2, 1, hi);
+            r(pm, row, bx + 2, 10, bw - 4, 1, sh);
         }
         return pm;
     }

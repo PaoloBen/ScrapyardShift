@@ -13,7 +13,8 @@ import java.nio.FloatBuffer;
 import java.util.Properties;
 
 public class ControlConfig {
-    private static final String CONFIG_FILE = "scrapyard_controls.properties";
+    private static final String CONFIG_FILE = new File(
+            System.getProperty("user.dir"), "scrapyard_controls.properties").getAbsolutePath();
 
     public enum Action {
         P1_UP("P1 Move Up", 0),
@@ -49,6 +50,8 @@ public class ControlConfig {
 
     private final int[] bindings = new int[Action.values().length];
     private PadAssign padAssign = PadAssign.AUTO;
+    private float bgmVolume = 0.35f;
+    private float sfxVolume = 0.65f;
 
     // Native LWJGL3 GLFW Gamepad Polling (Supports PS5 DualSense USB & Bluetooth with zero extra JARs!)
     private final GLFWGamepadState[] padStates = { GLFWGamepadState.create(), GLFWGamepadState.create() };
@@ -148,12 +151,22 @@ public class ControlConfig {
         save();
     }
 
+    public float getBgmVolume() { return bgmVolume; }
+    public float getSfxVolume() { return sfxVolume; }
+
+    public void setAudioVolumes(float bgm, float sfx) {
+        this.bgmVolume = Math.max(0f, Math.min(1f, bgm));
+        this.sfxVolume = Math.max(0f, Math.min(1f, sfx));
+    }
+
     public void save() {
         Properties props = new Properties();
         for (Action a : Action.values()) {
             props.setProperty(a.name(), String.valueOf(bindings[a.ordinal()]));
         }
         props.setProperty("padAssign", padAssign.name());
+        props.setProperty("bgmVolume", String.format(java.util.Locale.US, "%.3f", bgmVolume));
+        props.setProperty("sfxVolume", String.format(java.util.Locale.US, "%.3f", sfxVolume));
         try (FileOutputStream out = new FileOutputStream(CONFIG_FILE)) {
             props.store(out, "Scrapyard Shift Control & Keybind Settings");
         } catch (Exception ignored) {}
@@ -174,6 +187,14 @@ public class ControlConfig {
             String pa = props.getProperty("padAssign");
             if (pa != null) {
                 padAssign = PadAssign.valueOf(pa);
+            }
+            String bgm = props.getProperty("bgmVolume");
+            if (bgm != null) {
+                bgmVolume = Math.max(0f, Math.min(1f, Float.parseFloat(bgm)));
+            }
+            String sfx = props.getProperty("sfxVolume");
+            if (sfx != null) {
+                sfxVolume = Math.max(0f, Math.min(1f, Float.parseFloat(sfx)));
             }
         } catch (Exception ignored) {}
     }

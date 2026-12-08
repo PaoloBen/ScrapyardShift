@@ -12,12 +12,15 @@ import java.io.FileOutputStream;
 import java.util.Properties;
 
 public class SaveManager {
-    private static final String LAST_SLOT_FILE = "scrapyard_last_slot.properties";
+    private static final File SAVE_DIR = new File(System.getProperty("user.dir")).getAbsoluteFile();
+    private static final String LAST_SLOT_FILE = new File(SAVE_DIR, "scrapyard_last_slot.properties").getAbsolutePath();
     private static int activeSlot = 1;
+
+    private static final String LINKED_FILE_KEY = "linkedExportFile";
 
     private static String getSlotFilename(int slot) {
         int s = Math.max(1, Math.min(5, slot));
-        return "scrapyard_slot_" + s + ".properties";
+        return new File(SAVE_DIR, "scrapyard_slot_" + s + ".properties").getAbsolutePath();
     }
 
     private static int readLastSlot() {
@@ -100,6 +103,11 @@ public class SaveManager {
         props.setProperty("botProcessMachines", String.valueOf(bot.isProcessMachinesEnabled()));
         props.setProperty("botWakeForklift", String.valueOf(bot.isWakeForkliftEnabled()));
 
+        String existingLink = readLinkedFilePath(activeSlot);
+        if (existingLink != null && !existingLink.isEmpty()) {
+            props.setProperty(LINKED_FILE_KEY, existingLink);
+        }
+
         try (FileOutputStream out = new FileOutputStream(getSlotFilename(activeSlot))) {
             props.store(out, "Scrapyard Shift Save Slot " + activeSlot);
             writeLastSlot(activeSlot);
@@ -107,7 +115,7 @@ public class SaveManager {
     }
 
     public static void load(GameController controller) {
-        File legacy = new File("scrapyard_save.properties");
+        File legacy = new File(SAVE_DIR, "scrapyard_save.properties");
         File slot1 = new File(getSlotFilename(1));
         if (legacy.exists() && !slot1.exists()) {
             legacy.renameTo(slot1);
@@ -179,6 +187,110 @@ public class SaveManager {
             controller.setP2Customized(Boolean.parseBoolean(props.getProperty("p2Customized", "false")));
             writeLastSlot(activeSlot);
             return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static File getDocumentsSavesDir() {
+        File docsDir = null;
+        try {
+            docsDir = javax.swing.filechooser.FileSystemView.getFileSystemView().getDefaultDirectory();
+        } catch (Throwable ignored) {}
+        if (docsDir == null || !docsDir.exists()) {
+            docsDir = new File(System.getProperty("user.home"), "Documents");
+        }
+        File savesDir = new File(new File(docsDir, "ScrapyardShift"), "Saves");
+        if (!savesDir.exists()) {
+            savesDir.mkdirs();
+        }
+        return savesDir;
+    }
+
+    private static String readLinkedFilePath(int slot) {
+        File file = new File(getSlotFilename(slot));
+        if (!file.exists()) return null;
+        Properties props = new Properties();
+        try (FileInputStream in = new FileInputStream(file)) {
+            props.load(in);
+            String path = props.getProperty(LINKED_FILE_KEY, "").trim();
+            return path.isEmpty() ? null : path;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeLinkedFilePath(int slot, File externalFile) {
+        if (externalFile == null) return;
+        File slotFile = new File(getSlotFilename(slot));
+        if (!slotFile.exists()) return;
+        Properties props = new Properties();
+        try (FileInputStream in = new FileInputStream(slotFile)) {
+            props.load(in);
+        } catch (Exception e) {
+            return;
+        }
+        props.setProperty(LINKED_FILE_KEY, externalFile.getAbsolutePath());
+        try (FileOutputStream out = new FileOutputStream(slotFile)) {
+            props.store(out, "Scrapyard Shift Save Slot " + Math.max(1, Math.min(5, slot)));
+        } catch (Exception ignored) {}
+    }
+
+    public static File getDefaultExportFile(int slot) {
+        int s = Math.max(1, Math.min(5, slot));
+        return new File(getDocumentsSavesDir(), "scrapyard_slot_" + s + ".scysave");
+    }
+
+    public static File getLinkedExportFile(int slot) {
+        String savedPath = readLinkedFilePath(slot);
+        if (savedPath != null) {
+            File f = new File(savedPath);
+            if (f.getParentFile() != null && f.getParentFile().exists()) {
+                return f;
+            }
+        }
+        File fallback = getDefaultExportFile(slot);
+        return fallback.exists() ? fallback : null;
+    }
+
+    public static File saveSlotAndSyncExport(int slot, GameController controller) {
+        saveSlot(slot, controller);
+        File target = getLinkedExportFile(slot);
+        if (target == null) {
+            target = getDefaultExportFile(slot);
+        }
+        return exportSlotToFile(slot, target) ? target : null;
+    }
+
+    public static boolean exportSlotToFile(int slot, File destFile) {
+        if (destFile == null) return false;
+        File src = new File(getSlotFilename(slot));
+        if (!src.exists()) return false;
+        try {
+            File parent = destFile.getParentFile();
+            if (parent != null && !parent.exists()) parent.mkdirs();
+            java.nio.file.Files.copy(src.toPath(), destFile.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            writeLinkedFilePath(slot, destFile);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean importSlotFromFile(int targetSlot, File srcFile, GameController controller) {
+        if (srcFile == null || !srcFile.exists() || !srcFile.isFile()) return false;
+        Properties check = new Properties();
+        try (FileInputStream in = new FileInputStream(srcFile)) {
+            check.load(in);
+            if (!check.containsKey("levelIndex") && !check.containsKey("credits") && !check.containsKey("score")) {
+                return false;
+            }
+            File dest = new File(getSlotFilename(targetSlot));
+            java.nio.file.Files.copy(srcFile.toPath(), dest.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            writeLinkedFilePath(targetSlot, srcFile);
+            return loadSlot(targetSlot, controller);
         } catch (Exception e) {
             return false;
         }

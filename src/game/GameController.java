@@ -61,6 +61,8 @@ public class GameController {
     public static final int BELT_START_X = 80;
     public static final int BELT_END_X = 500;
     public static final int LANE_Y = 120;
+    public static final double FLOOR_GRAB_RANGE = 74.0;
+    public static final double BELT_GRAB_RANGE = 86.0;
 
     private enum ForkliftState { IDLE, TO_FULL_BIN, HAUL_OFFSCREEN, RETURN_EMPTY_BIN, RETURN_HOME }
     private ForkliftState forkliftState = ForkliftState.IDLE;
@@ -861,7 +863,7 @@ public class GameController {
         }
 
         WasteItem closestFloor = null;
-        double bestFloorDist = 95;
+        double bestFloorDist = FLOOR_GRAB_RANGE;
         for (WasteItem item : thrownItems) {
             if (!item.isAirborne() && item.canBePickedUp()) {
                 double ix = item.getX() + 23;
@@ -899,7 +901,7 @@ public class GameController {
         }
 
         WasteItem closestBelt = null;
-        double bestBeltDist = 92;
+        double bestBeltDist = BELT_GRAB_RANGE;
         for (WasteItem item : beltItems) {
             double ix = item.getX() + 23;
             double iy = item.getY() + 23;
