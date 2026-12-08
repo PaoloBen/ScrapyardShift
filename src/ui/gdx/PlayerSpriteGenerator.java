@@ -811,15 +811,15 @@ public class PlayerSpriteGenerator {
                         r(pm, row, 15, 24, 2, 2, dkSh);
                     }
                 }
-                case 5 -> { // T-Shirt: shaded indigo work pants + belt + silver buckle
+                case 5 -> { // T-Shirt: grayscale pants + belt so Pants Color tints cleanly
                     int bx = side ? 10 : 9;
                     int bw = side ? (female ? 11 : 12) : 14;
                     r(pm, row, bx, 23, bw, 4, OUT);
-                    r(pm, row, bx + 1, 24, bw - 2, 2, denim);
-                    r(pm, row, bx + 1, 25, bw - 2, 1, denimSh);
-                    r(pm, row, bx + 1, 23, bw - 2, 1, dkCloth);
-                    if (front) r(pm, row, 15, 23, 2, 1, silver);
-                    else if (side) r(pm, row, 18, 23, 2, 1, silver);
+                    r(pm, row, bx + 1, 24, bw - 2, 2, MID);
+                    r(pm, row, bx + 1, 25, bw - 2, 1, SH);
+                    r(pm, row, bx + 1, 23, bw - 2, 1, DK);
+                    if (front) r(pm, row, 15, 23, 2, 1, HI);
+                    else if (side) r(pm, row, 18, 23, 2, 1, HI);
                 }
             }
         }

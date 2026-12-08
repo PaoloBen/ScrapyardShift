@@ -4200,7 +4200,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         boolean hasNext = controller.getCurrentLevelIndex() < 19;
         Color utilBg = new Color(0.24f, 0.36f, 0.50f, 1f);
         drawArcadeButton(btnPostNext,      hasNext ? "NEXT LEVEL" : "FINISH CAMPAIGN!", new Color(0.14f, 0.82f, 0.50f, 1f));
-        drawArcadeButton(btnPostShop,      "UPGRADE SHOP", utilBg);
+        drawArcadeButton(btnPostShop,      "SHOP", utilBg);
         drawArcadeButton(btnPostCustomize, "CUSTOMIZE",    utilBg);
         drawArcadeButton(btnPostSaves,     "SAVES",        utilBg);
         drawDebriefActionButton(btnPostOptions, "OPTIONS", assets.iconOptionsTexture, utilBg);
@@ -5494,7 +5494,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         CleanerBot bot = controller.getCleanerBot();
 
         drawCurrencyBadge(75, 44, p.getCredits());
-        drawCenteredText(assets.fontLarge, "MRF UPGRADE SHOP", 470, 62, Color.GOLD);
+        drawCenteredText(assets.fontLarge, "SHOP", 470, 62, Color.GOLD);
         drawCenteredText(assets.fontSmall, "Upgrades go up to Lv.10 and activate after your current facility shift ends!", 470, 96, Color.CYAN);
 
         // Row 1: Pneumatic Speed Boots (with Boot Icon)
@@ -7290,8 +7290,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         // 6. Suit / Outfit (above head, and above non-draping hair when facing UP)
         if (suitStyle >= 0 && suitStyle < assets.playerSuitBase[bodyIdx].length) {
+            Color suitDetailTint = (suitStyle == 5) ? bootCol : Color.WHITE;
             drawPlayerLayer(assets.playerSuitBase[bodyIdx][suitStyle][row],   x0, bodyY, size, suitCol, flipX);
-            drawPlayerLayer(assets.playerSuitDetail[bodyIdx][suitStyle][row], x0, bodyY, size, Color.WHITE, flipX);
+            drawPlayerLayer(assets.playerSuitDetail[bodyIdx][suitStyle][row], x0, bodyY, size, suitDetailTint, flipX);
         }
 
         // 7. Front / Draping Hair (above suit/outfit, behind eyes)
@@ -7635,7 +7636,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         drawArcadeButton(btnDebriefRetry, "RESTART",      new Color(0.14f, 0.82f, 0.50f, 1f));
-        drawArcadeButton(btnDebriefShop,  "UPGRADE SHOP", new Color(0.24f, 0.36f, 0.50f, 1f));
+        drawArcadeButton(btnDebriefShop,  "SHOP", new Color(0.24f, 0.36f, 0.50f, 1f));
         drawDebriefActionButton(btnDebriefMenu, "EXIT", assets.iconExitTexture, new Color(0.68f, 0.22f, 0.24f, 1f));
     }
 
