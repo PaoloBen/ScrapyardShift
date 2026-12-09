@@ -123,6 +123,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final java.util.Map<StationType, Integer> prevStationHealth = new java.util.EnumMap<>(StationType.class);
     private final java.util.Map<StationType, Boolean> prevStationBroken = new java.util.EnumMap<>(StationType.class);
     private boolean prevForkliftBusy = false;
+    private boolean prevForkliftHaulingBin = false;
+    private long forkliftEngineSfxId = -1L;
+    private float forkliftEngineRamp = 0f;
+    private float forkliftSnoreDelay = -1f;
     private int prevMistakeCount = 0;
     private final java.util.Map<BinType, Integer> prevBayValid = new java.util.EnumMap<>(BinType.class);
     private final java.util.Map<BinType, Integer> prevBayWrong = new java.util.EnumMap<>(BinType.class);
@@ -402,7 +406,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             "Tip: CleanerBot Lv.4 runs machines; Lv.7 wakes the forklift!",
             "Tip: Shop upgrades activate right after your current shift!",
             "Tip: Controllers are supported!",
-            "Tip: Customize your operator anytime from the Map or the ingame HUD!",
+            "Tip: Customize your operator anytime from the World Map!",
             "Tip: Press F11 anytime to toggle Borderless Fullscreen!"
     };
 
@@ -456,11 +460,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final Rectangle btnModeCoop   = new Rectangle(470, 185, 240, 145);
     private final Rectangle btnModeBack   = new Rectangle(330, 358, 240, 42);
 
-    // Top-Right In-Game Pill Buttons (Balanced padding + extra runway for center HUD bar)
-    private final Rectangle btnHudShop      = new Rectangle(532, 10, 54, 30);
-    private final Rectangle btnHudSaves     = new Rectangle(592, 10, 60, 30);
-    private final Rectangle btnHudCustomize = new Rectangle(658, 10, 90, 30);
-    private final Rectangle btnHudOptions   = new Rectangle(754, 10, 72, 30);
     private final Rectangle btnHudPause     = new Rectangle(832, 10, 58, 30);
 
     // World Map HUD Buttons (Includes Shop, Customize, & Saves)
@@ -817,6 +816,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void snapMapAvatarToNode(int nodeIdx) {
         selectedMapNode = Math.max(0, Math.min(19, nodeIdx));
+        controller.setCurrentLevelIndex(selectedMapNode);
         mapPathPos = selectedMapNode;
         mapAvatarX = evalMapPosX(mapPathPos);
         mapAvatarY = evalMapPosY(mapPathPos);
@@ -844,6 +844,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (next != selectedMapNode) {
             mapSpeedUpEligible = false;
             selectedMapNode = next;
+            controller.setCurrentLevelIndex(selectedMapNode);
             mapCamReturnDelay = 0f;
             mapCamVelocityX = 0f;
             playSfx(assets.sfxGrab, delta > 0 ? 1.1f : 0.95f);
@@ -863,6 +864,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     } else {
                         mapSpeedUpEligible = Math.abs(i - mapPathPos) >= 1.95f;
                         selectedMapNode = i;
+                        controller.setCurrentLevelIndex(selectedMapNode);
                         playSfx(assets.sfxGrab, 1.1f);
                     }
                 } else {
@@ -1489,6 +1491,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 plasmaHeat[2] = 0.78f;
             }
         }
+        if (controls.isControllerControlling(0) || controls.isControllerControlling(1)) {
+            uiNavActive = true;
+            uiNavTarget = null;
+        }
         screenState = ScreenState.MINIGAME;
     }
 
@@ -1509,7 +1515,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void handleMouseDown(float mx, float my) {
-        if (doorTransitionActive || cloudTransitionActive || mapZoomActive) return;
+        if (fileDialogOpen || doorTransitionActive || cloudTransitionActive || mapZoomActive) return;
         if (screenState == ScreenState.EPILEPSY_WARNING) {
             if (epilepsyTimer > 0.65f) {
                 finishEpilepsyDisclaimer();
@@ -2161,18 +2167,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
-        if (btnHudShop.contains(mx, my)) { previousState = ScreenState.PLAYING; screenState = ScreenState.SHOP; return; }
-        if (btnHudSaves.contains(mx, my)) { previousState = ScreenState.PLAYING; screenState = ScreenState.SAVE_SLOTS; return; }
-        if (btnHudCustomize.contains(mx, my)) {
-            customizeOnboardingFlow = false;
-            customizePlayerIdx = 0;
-            previousState = ScreenState.PLAYING;
-            snapshotCustomizeState();
-            screenState = ScreenState.CUSTOMIZE;
-            syncBackgroundMusic();
-            return;
-        }
-        if (btnHudOptions.contains(mx, my)) { previousState = ScreenState.PLAYING; screenState = ScreenState.OPTIONS; return; }
         if (btnHudPause.contains(mx, my)) { screenState = ScreenState.PAUSED; return; }
 
         CleanerBot hudBot = controller.getCleanerBot();
@@ -2241,7 +2235,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             return;
         }
 
-        if (doorTransitionActive || cloudTransitionActive || mapZoomActive) return;
+        if (fileDialogOpen || doorTransitionActive || cloudTransitionActive || mapZoomActive) return;
 
         if (screenState == ScreenState.EPILEPSY_WARNING) {
             if (epilepsyTimer > 0.65f) {
@@ -2364,6 +2358,22 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             if (victoryCelebrationActive) {
                 clearVictoryOverlayState();
                 screenState = ScreenState.SHIFT_COMPLETE;
+                if (controls.isControllerControlling(0) || controls.isControllerControlling(1)) {
+                    uiNavActive = true;
+                    uiNavTarget = btnPostNext;
+                }
+            } else if (isDebriefOpen()) {
+                startCloudTransition(() -> {
+                    controller.resetGame();
+                    gameOverSoundPlayed = false;
+                    openWorldMapImmediate(false);
+                });
+            } else if (screenState == ScreenState.SHIFT_COMPLETE) {
+                final int completedNode = controller.getCurrentLevelIndex();
+                startCloudTransition(() -> {
+                    controller.completeShiftPromotion();
+                    openWorldMapImmediate(false, completedNode);
+                });
             } else if (screenState == ScreenState.CONTROLS) {
                 awaitingKeyRebind = false;
                 screenState = ScreenState.OPTIONS;
@@ -2384,14 +2394,21 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             } else if (screenState == ScreenState.PAUSED) {
                 screenState = ScreenState.PLAYING;
             } else if (screenState == ScreenState.WORLD_MAP) {
-                startCloudTransition(() -> {
-                    previousState = ScreenState.MAIN_MENU;
-                    modeSelectBackState = ScreenState.MAIN_MENU;
-                    pendingNewSave = !SaveManager.slotExists(SaveManager.getActiveSlot()) || !controller.isP1Customized();
-                    modeSelectChosen = -1;
-                    screenState = ScreenState.MODE_SELECT;
-                    syncBackgroundMusic();
-                });
+                if (mapIntroTourActive) {
+                    mapIntroTourActive = false;
+                    mapCamReturnDelay = 0f;
+                } else if (mapDeployPromptOpen) {
+                    mapDeployPromptOpen = false;
+                } else {
+                    startCloudTransition(() -> {
+                        previousState = ScreenState.MAIN_MENU;
+                        modeSelectBackState = ScreenState.MAIN_MENU;
+                        pendingNewSave = !SaveManager.slotExists(SaveManager.getActiveSlot()) || !controller.isP1Customized();
+                        modeSelectChosen = -1;
+                        screenState = ScreenState.MODE_SELECT;
+                        syncBackgroundMusic();
+                    });
+                }
             } else if (screenState == ScreenState.CUSTOMIZE) {
                 if (customizeExitConfirmOpen) {
                     customizeExitConfirmOpen = false;
@@ -2412,7 +2429,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (screenState == ScreenState.CONTROLS) return;
 
-        if (keycode == Input.Keys.O && screenState != ScreenState.CUSTOMIZE) {
+        if (keycode == Input.Keys.O && screenState != ScreenState.CUSTOMIZE && screenState != ScreenState.PLAYING) {
             resetAllThrowCharges();
             playSfx(assets.sfxClick, 1.0f);
             if (screenState == ScreenState.OPTIONS) {
@@ -2450,7 +2467,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             } else if (keycode == Input.Keys.A || keycode == Input.Keys.LEFT || keycode == Input.Keys.S || keycode == Input.Keys.DOWN) {
                 stepMapSelection(-1);
             } else if (keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE) {
-                if (!isMapAvatarWalking()) {
+                if (isMapAvatarWalking()) {
+                    if (mapSpeedUpEligible) {
+                        mapSpeedUpActive = !mapSpeedUpActive;
+                        playSfx(assets.sfxGrab, mapSpeedUpActive ? 1.35f : 0.95f);
+                    }
+                } else {
                     startFacilityPreviewZoom();
                 }
             }
@@ -2523,17 +2545,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
             if (controller.isGameOver() || controller.isGameWon()) return;
 
-            if (keycode == Input.Keys.B && controls.findActionForKey(Input.Keys.B) == null) { previousState = ScreenState.PLAYING; screenState = ScreenState.SHOP; return; }
-            if (keycode == Input.Keys.C && controls.findActionForKey(Input.Keys.C) == null) {
-                customizeOnboardingFlow = false;
-                customizePlayerIdx = 0;
-                previousState = ScreenState.PLAYING;
-                snapshotCustomizeState();
-                screenState = ScreenState.CUSTOMIZE;
-                syncBackgroundMusic();
-                return;
-            }
-            if (keycode == Input.Keys.L && controls.findActionForKey(Input.Keys.L) == null) { previousState = ScreenState.PLAYING; screenState = ScreenState.SAVE_SLOTS; return; }
             if (keycode == Input.Keys.M && controls.findActionForKey(Input.Keys.M) == null) { mobileHudEnabled = !mobileHudEnabled; return; }
 
             if (isGameplayPausedByTransition()) return;
@@ -2773,12 +2784,61 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
 
-        // Trigger engine startup only when the sleeping forklift driver wakes up for a full bin
+        // Forklift engine startup, continuous awake hum, bin pickup/drop, & shutoff + snore
         boolean fkBusy = controller.isForkliftBusy();
-        if (gameplayActive && fkBusy && !prevForkliftBusy) {
-            playSfx(assets.sfxForkliftStart, 1.0f);
+        StorageBay activeHaul = controller.getActiveHaulBay();
+        boolean fkHaulingBin = (activeHaul != null && activeHaul.isBeingHauled());
+        float dtAudio = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+
+        if (gameplayActive) {
+            if (fkBusy && !prevForkliftBusy) {
+                playSfx(assets.sfxForkliftStart, 1.0f);
+                forkliftEngineRamp = 0f;
+                forkliftSnoreDelay = -1f;
+            } else if (!fkBusy && prevForkliftBusy) {
+                playSfx(assets.sfxForkliftStop, 1.0f);
+                forkliftSnoreDelay = 0.44f;
+            }
+
+            if (fkHaulingBin && !prevForkliftHaulingBin) {
+                playSfx(assets.sfxForkliftPickup, 1.0f);
+            } else if (!fkHaulingBin && prevForkliftHaulingBin) {
+                playSfx(assets.sfxForkliftDrop, 1.0f);
+            }
         }
+
+        if (forkliftSnoreDelay >= 0f) {
+            if (!gameplayActive || fkBusy) {
+                forkliftSnoreDelay = -1f;
+            } else {
+                forkliftSnoreDelay -= dtAudio;
+                if (forkliftSnoreDelay <= 0f) {
+                    forkliftSnoreDelay = -1f;
+                    playSfx(assets.sfxForkliftSnore, 1.0f, 0.85f);
+                }
+            }
+        }
+
+        float engineTargetGain = getEffectiveSfxGain() * 0.42f;
+        boolean engineRunning = gameplayActive && fkBusy && engineTargetGain > 0f;
+        if (engineRunning && assets.sfxForkliftEngine != null) {
+            forkliftEngineRamp = Math.min(1f, forkliftEngineRamp + dtAudio * 2.2f);
+            float vol = engineTargetGain * (0.15f + 0.85f * forkliftEngineRamp);
+            if (forkliftEngineSfxId == -1L) {
+                forkliftEngineSfxId = assets.sfxForkliftEngine.loop(vol);
+            } else {
+                assets.sfxForkliftEngine.setVolume(forkliftEngineSfxId, vol);
+            }
+        } else if (forkliftEngineSfxId != -1L) {
+            if (assets.sfxForkliftEngine != null) {
+                assets.sfxForkliftEngine.stop(forkliftEngineSfxId);
+            }
+            forkliftEngineSfxId = -1L;
+            forkliftEngineRamp = 0f;
+        }
+
         prevForkliftBusy = fkBusy;
+        prevForkliftHaulingBin = fkHaulingBin;
 
         // Trigger incinerator burn SFX when a missed item gets logged on the belt
         List<String> mistakes = controller.getMistakeLog();
@@ -2970,6 +3030,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private boolean handleGamepadUiNavigation() {
+        if (fileDialogOpen) return true;
         if (doorTransitionActive || cloudTransitionActive || mapZoomActive) return false;
         if (modeSelectChosen != -1) return true;
         if (screenState == ScreenState.EPILEPSY_WARNING) {
@@ -3105,7 +3166,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     }
                 }
                 return true;
-            } else if (screenState == ScreenState.WORLD_MAP) {
+            } else if (screenState == ScreenState.WORLD_MAP || screenState == ScreenState.FACILITY_PREVIEW) {
                 handleKeyPress(Input.Keys.ENTER);
                 return true;
             }
@@ -3113,9 +3174,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         // Circle (O) mirrors the ESC key (sfxClick now fires directly inside handleKeyPress)
         if (controls.isPadUiCancelJustPressed()) {
-            if (uiNavActive || inMenu || onWorldMapExplore) {
+            if (uiNavActive || inMenu || onWorldMapExplore || victoryCelebrationActive) {
                 handleKeyPress(Input.Keys.ESCAPE);
-                if (screenState == ScreenState.PLAYING && !(controller.isGameOver() || controller.isGameWon())) {
+                if (screenState == ScreenState.PLAYING && !isDebriefOpen()) {
                     uiNavActive = false;
                 }
                 uiNavTarget = null;
@@ -3291,7 +3352,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         if (controls.isPadPauseJustPressed()) {
-            if (screenState == ScreenState.PLAYING && !isGameplayPausedByTransition()) {
+            if (screenState == ScreenState.PLAYING && !isGameplayPausedByTransition() && !isDebriefOpen()) {
                 resetAllThrowCharges();
                 uiNavActive = true;
                 uiNavTarget = null;
@@ -3428,6 +3489,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                         screenState = ScreenState.FACILITY_PREVIEW;
                         lastFullScreenState = ScreenState.FACILITY_PREVIEW;
                         screenFadeAlpha = 1.0f;
+                        if (controls.isControllerControlling(0) || controls.isControllerControlling(1)) {
+                            uiNavActive = true;
+                            uiNavTarget = btnPreviewDeploy;
+                        }
                         syncBackgroundMusic();
                     }
                 } else {
@@ -3777,6 +3842,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 victoryDisplayedCredits = victoryFinalCredits;
                 clearVictoryOverlayState();
                 screenState = ScreenState.SHIFT_COMPLETE;
+                if (controls.isControllerControlling(0) || controls.isControllerControlling(1)) {
+                    uiNavActive = true;
+                    uiNavTarget = btnPostNext;
+                }
             }
             return;
         }
@@ -3883,6 +3952,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             debriefLogScroll = 0f;
             debriefLogScrollTarget = 0f;
             debriefLogDragging = false;
+            if (controls.isControllerControlling(0) || controls.isControllerControlling(1)) {
+                uiNavActive = true;
+                uiNavTarget = btnDebriefRetry;
+            }
             playSfx(assets.sfxGameOverTrack, 1.0f);
         } else if (!controller.isGameOver()) {
             gameOverSoundPlayed = false;
@@ -6109,6 +6182,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         renderFxParticles();
         drawIncineratorRoofVents();
+        if (!stageEnded) {
+            drawPlayerAimIndicator(controller.getPlayer(), 0);
+            if (controller.isCoopMode()) {
+                drawPlayerAimIndicator(controller.getPlayer2(), 1);
+            }
+        }
         drawProximityIndicators();
 
         for (FloatingText ft : controller.getPopups()) {
@@ -6177,52 +6256,56 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
-    private void renderActivePlayer(Player p, int idx, float celebJump, boolean deferHeldItem) {
+    private void drawPlayerAimIndicator(Player p, int idx) {
+        if (p == null || p.getHeldItem() == null) return;
         boolean nearBin = controller.getNearbyBay(p, 96) != null;
+        if (nearBin) return;
         WorkStation directWs = controller.getNearbyStation(p, 92);
         boolean directStationPlace = directWs != null && directWs.isEmpty() && !directWs.isBroken();
-        boolean activeThrowCharge = chargingThrow[idx] && !nearBin && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
+        boolean activeThrowCharge = chargingThrow[idx] && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
+        if (!activeThrowCharge && directStationPlace) return;
 
-        if (p.getHeldItem() != null && !nearBin && (activeThrowCharge || !directStationPlace)) {
-            if (!activeThrowCharge) {
-                // Classic short straight aim line for quick tap-throws (+ green lock-on if lined up with a machine)
-                WorkStation quickWs = controller.predictQuickThrowStation(p);
-                Color dotCol = (quickWs != null)
-                        ? new Color(0.22f, 1.0f, 0.52f, 0.85f)
-                        : new Color(1f, 1f, 1f, 0.55f);
-                batch.setColor(dotCol);
-                for (int step = 15; step <= 85; step += 15) {
-                    float ax = (float) (p.getX() + p.getThrowDx() * step);
-                    float ay = (float) (p.getY() + p.getThrowDy() * step);
-                    batch.draw(assets.whitePixel, ax - 2, V_HEIGHT - ay - 2, 5, 5);
-                }
-                if (quickWs != null) {
-                    drawSelectionCorners((float) quickWs.getX() - 4f, (float) quickWs.getY() - 4f, 92f, 80f, Color.GREEN);
-                }
-            } else {
-                // Clean single curved 2.5D flight arc while holding to charge (first path only!)
-                GameController.ThrowPreview preview = controller.predictThrowTrajectory(p, throwCharge[idx]);
-                boolean lockedStation = (preview.caughtStation != null);
-                Color arcCol = lockedStation
-                        ? new Color(0.22f, 1.0f, 0.52f, 0.94f)
-                        : new Color(1f, Math.max(0.22f, 1f - throwCharge[idx] * 0.68f), 0.18f, 0.88f);
-
-                int totalPts = preview.points.size();
-                for (int k = 0; k < totalPts; k++) {
-                    GameController.ThrowPoint pt = preview.points.get(k);
-                    float fade = 1f - 0.35f * (k / (float) Math.max(1, totalPts));
-                    float liftY = pt.y - pt.z;
-                    batch.setColor(arcCol.r, arcCol.g, arcCol.b, arcCol.a * fade);
-                    batch.draw(assets.whitePixel, pt.x - 2.5f, V_HEIGHT - liftY - 2.5f, 5f, 5f);
-                }
-
-                if (lockedStation) {
-                    WorkStation ws = preview.caughtStation;
-                    drawSelectionCorners((float) ws.getX() - 4f, (float) ws.getY() - 4f, 92f, 80f, Color.GREEN);
-                }
+        if (!activeThrowCharge) {
+            WorkStation quickWs = controller.predictQuickThrowStation(p);
+            Color dotCol = (quickWs != null)
+                    ? new Color(0.22f, 1.0f, 0.52f, 0.85f)
+                    : new Color(1f, 1f, 1f, 0.55f);
+            batch.setColor(dotCol);
+            for (int step = 15; step <= 85; step += 15) {
+                float ax = (float) (p.getX() + p.getThrowDx() * step);
+                float ay = (float) (p.getY() + p.getThrowDy() * step);
+                batch.draw(assets.whitePixel, ax - 2, V_HEIGHT - ay - 2, 5, 5);
             }
-            batch.setColor(Color.WHITE);
+            if (quickWs != null) {
+                drawSelectionCorners((float) quickWs.getX() - 4f, (float) quickWs.getY() - 4f, 92f, 80f, Color.GREEN);
+            }
+        } else {
+            GameController.ThrowPreview preview = controller.predictThrowTrajectory(p, throwCharge[idx]);
+            boolean lockedStation = (preview.caughtStation != null);
+            Color arcCol = lockedStation
+                    ? new Color(0.22f, 1.0f, 0.52f, 0.94f)
+                    : new Color(1f, Math.max(0.22f, 1f - throwCharge[idx] * 0.68f), 0.18f, 0.88f);
+
+            int totalPts = preview.points.size();
+            for (int k = 0; k < totalPts; k++) {
+                GameController.ThrowPoint pt = preview.points.get(k);
+                float fade = 1f - 0.35f * (k / (float) Math.max(1, totalPts));
+                float liftY = pt.y - pt.z;
+                batch.setColor(arcCol.r, arcCol.g, arcCol.b, arcCol.a * fade);
+                batch.draw(assets.whitePixel, pt.x - 2.5f, V_HEIGHT - liftY - 2.5f, 5f, 5f);
+            }
+
+            if (lockedStation) {
+                WorkStation ws = preview.caughtStation;
+                drawSelectionCorners((float) ws.getX() - 4f, (float) ws.getY() - 4f, 92f, 80f, Color.GREEN);
+            }
         }
+        batch.setColor(Color.WHITE);
+    }
+
+    private void renderActivePlayer(Player p, int idx, float celebJump, boolean deferHeldItem) {
+        boolean nearBin = controller.getNearbyBay(p, 96) != null;
+        boolean activeThrowCharge = chargingThrow[idx] && !nearBin && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
 
         Direction avatarDir = victoryCelebrationActive ? Direction.DOWN : p.getFacing();
         float animCycle = victoryCelebrationActive ? menuAnimTick * 1.4f : (float) p.getWalkCycle();
@@ -6481,10 +6564,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
 
-        // 2. Top-Center Facility Name, Quota & 5:00 Timer Stage Pill (strictly fitted between Balance & SHOP)
         int speedSt = controller.getTimerSpeedStage();
-        float minPillX = 12f + balW + 8f;
-        float maxPillW = (btnHudShop.x - 8f) - minPillX;
+        float minPillX = 12f + balW + 10f;
+        float maxRightX = btnHudPause.x - 10f;
+        float maxPillW = maxRightX - minPillX;
         String shiftLabel = lvl.getTitle() + " | Haul: " + controller.getTransportedTrash() + "/" + lvl.getTrashQuota()
                 + " | " + controller.getFormattedTimeRemaining() + " (Spd x" + speedSt + ")";
         glyphLayout.setText(assets.fontSmall, shiftLabel);
@@ -6493,8 +6576,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     + " | " + controller.getFormattedTimeRemaining() + " (x" + speedSt + ")";
             glyphLayout.setText(assets.fontSmall, shiftLabel);
         }
-        float pillW = Math.min(maxPillW, Math.max(260f, glyphLayout.width + 20f));
-        float pillX = minPillX + (maxPillW - pillW) / 2f;
+        float pillW = Math.min(maxPillW, Math.max(260f, glyphLayout.width + 24f));
+        float pillX = Math.max(minPillX, Math.min(maxRightX - pillW, 450f - pillW / 2f));
         Color timerBorder = speedSt >= 4 ? Color.RED : (speedSt == 3 ? Color.ORANGE : getStageAccentColor());
         drawHudPanel(pillX, 10, pillW, 30, new Color(0.1f, 0.14f, 0.20f, 0.94f), timerBorder);
         drawCenteredText(assets.fontSmall, shiftLabel, pillX + pillW / 2f, 25, Color.WHITE);
@@ -6507,13 +6590,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawCenteredText(assets.fontSmall, controller.getLastFeedback(), 450, 54, new Color(1f, 0.95f, 0.6f, alpha));
         }
 
-        // 3. Top-Right Action Buttons (Cohesive Industrial Steel HUD Bar)
-        Color hudUtilBg = new Color(0.22f, 0.33f, 0.46f, 0.96f);
-        drawArcadeButton(btnHudShop,      "SHOP",      hudUtilBg);
-        drawArcadeButton(btnHudSaves,     "SAVES",     hudUtilBg);
-        drawArcadeButton(btnHudCustomize, "CUSTOMIZE", hudUtilBg);
-        drawArcadeButton(btnHudOptions,   "OPTIONS",   hudUtilBg);
-        drawArcadeButton(btnHudPause,     "PAUSE",     new Color(0.32f, 0.40f, 0.50f, 0.96f));
+        drawArcadeButton(btnHudPause, "PAUSE", new Color(0.32f, 0.40f, 0.50f, 0.96f));
 
         // 3.5 Left-Side Digital CleanerBot Interface (Unlocked at Lv.1+)
         if (controller.getCleanerBot().getLevel() > 0) {
@@ -7262,9 +7339,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         float npcX = flipX ? (fx + 84f) : (fx + 54f);
         float npcY = fy + 48f + driverBob + (busy ? 0f : 3f); // Only the sleeping driver breathes while parked!
-        float driverSize = 74f; // ~1.15x player scale so the chibi driver fills the cab cleanly
+        float driverSize = 64f;
         float driverX0 = npcX - driverSize * 0.5f;
-        float driverTopY = npcY - 38f;
+        float driverTopY = npcY - 32f;
 
         // Auto-generated pixel-accurate silhouette outline hugging the driver inside the cab
         if (nearFk && assets.driverHighlightMask != null) {
@@ -7751,13 +7828,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // Native pixels to clip from the original 32x32 top edge (extra headroom above it is clipped automatically)
         float hairClipPx = (hatStyle >= 0 && hatStyle <= 3) ? 8f : 0f;
 
-        // 3. Curtain Hair Layer (Long / Ponytail behind feet, head, suit, and eyes)
+        boolean usesWideHat = (hairStyle >= 1 && hairStyle <= 6);
+
         if (row != 2 && hairStyle < assets.playerHairBack.length && assets.playerHairBack[hairStyle] != null) {
             float frontDownBob = activelyWalking ? ((1f - smoothUpWave) * 2.0f * scale) : 0f;
             float hairY = (row == 0) ? (bodyY + frontDownBob) : (bodyY - hairBob);
             drawPlayerLayer(assets.playerHairBack[hairStyle][row], x0, hairY, size, hairCol, flipX, 0f,
                     sideHairTilt, 9f, 8f);
-            if (hairStyle == 3 && row == 1) {
+            if (hairStyle == 3 && row == 1 && assets.playerPonytailTie != null) {
                 drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }
@@ -7802,12 +7880,18 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawPlayerLayer(assets.playerBody[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
         drawPlayerLayer(assets.playerHead[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
 
-        // 5.2 Hair Cast Shadow on Head (tinted dynamically with shaded skin color, beneath hair/eyes/hats)
-        if (row != 2 && hairStyle >= 0 && hairStyle < assets.playerHairDetail.length && assets.playerHairDetail[hairStyle] != null) {
-            drawPlayerLayer(assets.playerHairDetail[hairStyle][row], x0, bodyY, size, skinShade, flipX, hairClipPx);
+        boolean usePonytailHatHair = (hairStyle == 3 && hatStyle >= 0 && hatStyle <= 3);
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairDetailSheet = (usePonytailHatHair && assets.playerPonytailHatDetail != null)
+                ? assets.playerPonytailHatDetail
+                : ((hairStyle >= 0 && hairStyle < assets.playerHairDetail.length) ? assets.playerHairDetail[hairStyle] : null);
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairFrontSheet = (usePonytailHatHair && assets.playerPonytailHatFront != null)
+                ? assets.playerPonytailHatFront
+                : ((hairStyle >= 0 && hairStyle < assets.playerHairFront.length) ? assets.playerHairFront[hairStyle] : null);
+
+        if (row != 2 && hairDetailSheet != null) {
+            drawPlayerLayer(hairDetailSheet[row], x0, bodyY, size, skinShade, flipX, hairClipPx);
         }
 
-        // 5.3 Eyebrows (layered below hair and hats)
         if (row != 2 && featIdx == 6 && assets.playerFaceFeatures[6] != null) {
             drawPlayerLayer(assets.playerFaceFeatures[6][row], x0, bodyY, size, hairCol, flipX);
         }
@@ -7815,32 +7899,35 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         boolean hairUnderSuit = (row == 2 && hairStyle != 3 && hairStyle != 4);
         Color hairLayerTint = (hairStyle == 7) ? skinCol : hairCol;
 
-        // 5.5 Back-Facing Hair Underneath Clothes (all styles except Ponytail & Long)
-        if (hairUnderSuit && hairStyle >= 0 && hairStyle < assets.playerHairFront.length && assets.playerHairFront[hairStyle] != null) {
-            drawPlayerLayer(assets.playerHairFront[hairStyle][row], x0, bodyY, size, hairLayerTint, flipX, hairClipPx);
+        if (hairUnderSuit && hairFrontSheet != null) {
+            drawPlayerLayer(hairFrontSheet[row], x0, bodyY, size, hairLayerTint, flipX, hairClipPx);
         }
 
-        // 6. Suit / Outfit (above head, and above non-draping hair when facing UP)
         if (suitStyle >= 0 && suitStyle < assets.playerSuitBase[bodyIdx].length) {
             Color suitDetailTint = (suitStyle == 5) ? bootCol : Color.WHITE;
             drawPlayerLayer(assets.playerSuitBase[bodyIdx][suitStyle][row],   x0, bodyY, size, suitCol, flipX);
             drawPlayerLayer(assets.playerSuitDetail[bodyIdx][suitStyle][row], x0, bodyY, size, suitDetailTint, flipX);
         }
 
-        // 7. Front / Draping Hair (above suit/outfit, behind eyes)
-        if (!hairUnderSuit && hairStyle >= 0 && hairStyle < assets.playerHairFront.length && assets.playerHairFront[hairStyle] != null) {
-            drawPlayerLayer(assets.playerHairFront[hairStyle][row], x0, bodyY, size, hairLayerTint, flipX, hairClipPx);
+        if (!hairUnderSuit && hairFrontSheet != null) {
+            drawPlayerLayer(hairFrontSheet[row], x0, bodyY, size, hairLayerTint, flipX, hairClipPx);
         }
 
-        // 8. Hat (above suit/outfit & scalp hair, behind eyes)
-        if (hatStyle >= 0 && hatStyle < assets.playerHats.length && assets.playerHats[hatStyle] != null) {
-            drawPlayerLayer(assets.playerHats[hatStyle][row], x0, bodyY, size, hatCol, flipX);
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hatSheet = null;
+        if (hatStyle == 1 && usesWideHat && assets.playerHatCapWide != null) {
+            hatSheet = assets.playerHatCapWide;
+        } else if (hatStyle == 2 && usesWideHat && assets.playerHatBeanieWide != null) {
+            hatSheet = assets.playerHatBeanieWide;
+        } else if (hatStyle >= 0 && hatStyle < assets.playerHats.length) {
+            hatSheet = assets.playerHats[hatStyle];
+        }
+        if (hatSheet != null) {
+            drawPlayerLayer(hatSheet[row], x0, bodyY, size, hatCol, flipX);
         }
 
-        // 8.5 Back-Facing Curtain / Ponytail (drapes over the back of the hat)
         if (row == 2 && hairStyle >= 0 && hairStyle < assets.playerHairBack.length && assets.playerHairBack[hairStyle] != null) {
             drawPlayerLayer(assets.playerHairBack[hairStyle][row], x0, bodyY - hairBob, size, hairCol, flipX, 0f);
-            if (hairStyle == 3) {
+            if (hairStyle == 3 && assets.playerPonytailTie != null) {
                 drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }

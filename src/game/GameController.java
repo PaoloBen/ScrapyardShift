@@ -1251,6 +1251,10 @@ public class GameController {
     public List<FacilityLevel> getLevels() { return levels; }
     public FacilityLevel getCurrentLevel() { return levels.get(currentLevelIndex); }
     public int getCurrentLevelIndex() { return currentLevelIndex; }
+    public void setCurrentLevelIndex(int index) {
+        this.currentLevelIndex = Math.max(0, Math.min(Math.min(levels.size() - 1, maxUnlockedLevel), index));
+    }
+
     public int getMaxUnlockedLevel() { return maxUnlockedLevel; }
     public void setMaxUnlockedLevel(int max) { this.maxUnlockedLevel = Math.max(0, Math.min(levels.size() - 1, max)); }
     public int consumeJustUnlockedLevel() {

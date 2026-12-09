@@ -1022,6 +1022,53 @@ public class PlayerSpriteGenerator {
         return pm;
     }
 
+    public static Pixmap buildHatWide(int style) {
+        Pixmap pm = newSheet();
+        for (int row = 0; row < 3; row++) {
+            if (style == 1) {
+                r(pm, row, 15, 1, 2, 1, OUT);
+                r(pm, row, 7, 2, 18, 7, OUT);
+                r(pm, row, 5, 4, 22, 5, OUT);
+                r(pm, row, 8, 3, 16, 5, MID);
+                r(pm, row, 6, 5, 20, 3, MID);
+                r(pm, row, 10, 3, 12, 1, HI);
+                r(pm, row, 6, 7, 20, 1, SH);
+                r(pm, row, 11, 4, 1, 3, SH);
+                r(pm, row, 20, 4, 1, 3, SH);
+                if (row == 0) {
+                    r(pm, row, 4, 8, 24, 3, OUT);
+                    r(pm, row, 5, 9, 22, 1, SH);
+                    r(pm, row, 9, 9, 14, 1, HI);
+                } else if (row == 1) {
+                    r(pm, row, 5, 8, 25, 3, OUT);
+                    r(pm, row, 6, 9, 23, 1, SH);
+                    r(pm, row, 20, 9, 9, 1, HI);
+                } else {
+                    r(pm, row, 4, 7, 24, 4, OUT);
+                    r(pm, row, 5, 8, 22, 2, MID);
+                    r(pm, row, 5, 9, 22, 1, SH);
+                    r(pm, row, 12, 7, 8, 4, OUT);
+                    r(pm, row, 13, 8, 6, 2, DK);
+                    r(pm, row, 14, 8, 4, 1, SH);
+                }
+            } else if (style == 2) {
+                chamferBox(pm, row, 13, 0, 6, 3, OUT);
+                r(pm, row, 14, 1, 4, 1, HI);
+                r(pm, row, 7, 2, 18, 6, OUT);
+                r(pm, row, 5, 4, 22, 5, OUT);
+                r(pm, row, 8, 3, 16, 4, MID);
+                r(pm, row, 6, 5, 20, 3, MID);
+                r(pm, row, 9, 3, 14, 1, HI);
+                for (int kx = 8; kx <= 23; kx += 3) r(pm, row, kx, 4, 1, 3, SH);
+                r(pm, row, 4, 7, 24, 4, OUT);
+                r(pm, row, 5, 8, 22, 2, HI);
+                for (int kx = 7; kx <= 25; kx += 3) r(pm, row, kx, 8, 1, 2, SH);
+                r(pm, row, 5, 9, 22, 1, MID);
+            }
+        }
+        return pm;
+    }
+
     // ==================== 8. CLEANERBOT (32x96 3-ROW: FRONT / SIDE-RIGHT / BACK) ====================
 
     public static Pixmap buildBotChassis() {

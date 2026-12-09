@@ -143,6 +143,7 @@ public class GdxAssets {
     public TextureRegion[][] playerHairFront  = new TextureRegion[8][];
     public TextureRegion[][] playerHairDetail = new TextureRegion[8][];
     public TextureRegion[][] playerHairBack   = new TextureRegion[8][];
+    public TextureRegion[] playerPonytailHatFront, playerPonytailHatDetail;
     public TextureRegion[] botChassis, botDetail, botEyes, botBeacon;
     public TextureRegion[] botTreadLeft, botTreadRight, botArmLeft, botArmRight;
     public TextureRegion[] driverBody, driverEyesOpen, driverEyesSleep, driverHat, driverHighlightMask;
@@ -151,6 +152,7 @@ public class GdxAssets {
     public TextureRegion[][][] playerSuitDetail = new TextureRegion[2][6][];
     public TextureRegion[][] playerEyewear = new TextureRegion[4][];
     public TextureRegion[][] playerHats = new TextureRegion[5][];
+    public TextureRegion[] playerHatCapWide, playerHatBeanieWide;
 
     public Sound sfxGrab;
     public Sound sfxThrow;
@@ -167,6 +169,11 @@ public class GdxAssets {
     public Sound sfxMachineWrong;
     public Sound sfxMachineBreak;
     public Sound sfxForkliftStart;
+    public Sound sfxForkliftEngine;
+    public Sound sfxForkliftPickup;
+    public Sound sfxForkliftDrop;
+    public Sound sfxForkliftStop;
+    public Sound sfxForkliftSnore;
     public Sound sfxIncineratorBurn;
     public Sound sfxBinCorrect;
     public Sound sfxBinWrong;
@@ -757,6 +764,20 @@ public class GdxAssets {
         return sliceThreeRowSheet(tex);
     }
 
+    private TextureRegion[] loadPlayerHeadgearVariantSheet(String subPath, String seedSubPath, PixelArtGenerator.PixmapBuilder builder) {
+        FileHandle target = Gdx.files.local("src/assets/player/parts/" + subPath);
+        FileHandle altTarget = Gdx.files.local("assets/player/parts/" + subPath);
+        if (!target.exists() && !altTarget.exists()) {
+            FileHandle seed = Gdx.files.local("src/assets/player/parts/" + seedSubPath);
+            if (!seed.exists()) seed = Gdx.files.local("assets/player/parts/" + seedSubPath);
+            if (seed.exists()) {
+                target.parent().mkdirs();
+                seed.copyTo(target);
+            }
+        }
+        return loadPlayerHeadgearSheet(subPath, builder);
+    }
+
     private Pixmap padSheetHeadroom(Pixmap src, int extraTopPx) {
         int w = src.getWidth();
         int oldRowH = src.getHeight() / 3;
@@ -874,6 +895,8 @@ public class GdxAssets {
             if (h == 3 || h == 4) {
                 playerHairBack[h] = loadPlayerHeadgearSheet("hair/hair_" + hairNames[h] + "_back.png", () -> PlayerSpriteGenerator.buildHairBack(hi));
             }
+            playerPonytailHatFront  = loadPlayerHeadgearVariantSheet("hair/hair_ponytail_hat.png",        "hair/hair_ponytail.png",        () -> PlayerSpriteGenerator.buildHairFront(3));
+            playerPonytailHatDetail = loadPlayerHeadgearVariantSheet("hair/hair_ponytail_hat_detail.png", "hair/hair_ponytail_detail.png", () -> PlayerSpriteGenerator.buildHairDetail(3));
         }
 
         // CleanerBot 3-row (Front / Side-Right / Back) editable sprites
@@ -918,6 +941,9 @@ public class GdxAssets {
             final int hi = h;
             playerHats[h] = loadPlayerHeadgearSheet("hats/hat_" + hatNames[h] + ".png", () -> PlayerSpriteGenerator.buildHat(hi));
         }
+
+        playerHatCapWide    = loadPlayerHeadgearSheet("hats/hat_cap_wide.png",    () -> PlayerSpriteGenerator.buildHatWide(1));
+        playerHatBeanieWide = loadPlayerHeadgearSheet("hats/hat_beanie_wide.png", () -> PlayerSpriteGenerator.buildHatWide(2));
     }
 
     private void buildAudioWithOggOverride() {
@@ -939,6 +965,11 @@ public class GdxAssets {
         sfxMachineWrong   = loadCustomOrGenerate("sfx_machine_wrong",  this::generateMachineWrongSound);
         sfxMachineBreak   = loadCustomOrGenerate("sfx_machine_break",  this::generateMachineBreakSound);
         sfxForkliftStart   = loadCustomOrGenerate("sfx_forklift_start",   this::generateForkliftStartSound);
+        sfxForkliftEngine  = loadCustomOrGenerate("sfx_forklift_engine",  this::generateForkliftEngineLoopSound);
+        sfxForkliftPickup  = loadCustomOrGenerate("sfx_forklift_pickup",  this::generateForkliftPickupSound);
+        sfxForkliftDrop    = loadCustomOrGenerate("sfx_forklift_drop",    this::generateForkliftDropSound);
+        sfxForkliftStop    = loadCustomOrGenerate("sfx_forklift_stop",    this::generateForkliftStopSound);
+        sfxForkliftSnore   = loadCustomOrGenerate("sfx_forklift_snore",   this::generateForkliftSnoreSound);
         sfxIncineratorBurn = loadCustomOrGenerate("sfx_incinerator_burn", this::generateIncineratorBurnSound);
         sfxBinCorrect      = loadCustomOrGenerate("sfx_bin_correct",      () -> generateJingle(new int[]{587, 880}, 0.08f));
         sfxBinWrong        = loadCustomOrGenerate("sfx_bin_wrong",        () -> generateJingle(new int[]{220, 165}, 0.12f));
@@ -1109,6 +1140,137 @@ public class GdxAssets {
                 double motor = Math.tanh(Math.sin(2.0 * Math.PI * engineFreq * t) * 3.2) * 11500;
                 double sub = Math.sin(2.0 * Math.PI * (engineFreq * 0.5) * t) * 6000;
                 sample = (motor + sub) * env;
+            }
+            short val = (short) Math.max(-32000, Math.min(32000, sample));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftEngineLoopSound() throws Exception {
+        int sampleRate = 22050;
+        // Exact integer cycles over 0.60s so the diesel hum loops with zero seam click
+        int numSamples = (int) (sampleRate * 0.60f);
+        byte[] pcm = new byte[numSamples * 2];
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double chug = 0.72 + 0.28 * Math.sin(2.0 * Math.PI * 15.0 * t);
+            double core = Math.tanh(Math.sin(2.0 * Math.PI * 60.0 * t) * 2.4) * 5200.0;
+            double sub  = Math.sin(2.0 * Math.PI * 30.0 * t) * 3200.0;
+            double purr = Math.sin(2.0 * Math.PI * 120.0 * t) * 1800.0;
+            short val = (short) Math.max(-32000, Math.min(32000, (core + sub + purr) * chug));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftPickupSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.42f);
+        byte[] pcm = new byte[numSamples * 2];
+        double phase = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            // Metallic fork clank at latch + rising hydraulic lift whine
+            double clank = (Math.sin(2.0 * Math.PI * 220.0 * t) * 9500.0
+                    + (Math.random() - 0.5) * 8000.0) * Math.exp(-p * 18.0);
+            double whineFreq = 250.0 + 260.0 * Math.pow(p, 0.85);
+            phase += 2.0 * Math.PI * whineFreq / sampleRate;
+            double whineEnv = Math.min(1.0, p * 10.0) * (1.0 - Math.pow(p, 2.4));
+            double whine = (Math.sin(phase) * 0.65 + Math.tanh(Math.sin(phase * 2.0) * 1.8) * 0.35) * 8200.0 * whineEnv;
+            short val = (short) Math.max(-32000, Math.min(32000, clank + whine));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftDropSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.40f);
+        byte[] pcm = new byte[numSamples * 2];
+        double phase = 0.0;
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.78 + noise * 0.22;
+            double sample = 0.0;
+            if (p < 0.45) {
+                // Hydraulic lower + air release hiss
+                double hp = p / 0.45;
+                double freq = 420.0 - 210.0 * hp;
+                phase += 2.0 * Math.PI * freq / sampleRate;
+                double env = Math.sin(hp * Math.PI);
+                sample = (Math.sin(phase) * 5800.0 + lp * 4200.0) * env;
+            } else {
+                // Heavy bin thud hitting the concrete floor
+                double tp = (p - 0.45) / 0.55;
+                double t = tp * (0.40 * 0.55);
+                double thudFreq = 115.0 * Math.pow(0.38, tp);
+                double thud = Math.sin(2.0 * Math.PI * thudFreq * t) * 17500.0 * Math.exp(-tp * 6.5);
+                double rattle = lp * 9000.0 * Math.exp(-tp * 10.0);
+                sample = thud + rattle;
+            }
+            short val = (short) Math.max(-32000, Math.min(32000, sample));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftStopSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.62f);
+        byte[] pcm = new byte[numSamples * 2];
+        double phase = 0.0;
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double freq = 92.0 * Math.pow(0.24, p);
+            phase += 2.0 * Math.PI * freq / sampleRate;
+            // Sputtering deceleration pulses as cylinders wind down
+            double sputter = 0.55 + 0.45 * Math.cos(2.0 * Math.PI * (12.0 - 8.5 * p) * t);
+            double env = Math.pow(1.0 - p, 1.15);
+            double motor = Math.tanh(Math.sin(phase) * 2.8) * 10500.0 * sputter * env;
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.85 + noise * 0.15;
+            double airSigh = (p > 0.55) ? lp * 6500.0 * Math.sin(((p - 0.55) / 0.45) * Math.PI) : 0.0;
+            short val = (short) Math.max(-32000, Math.min(32000, motor + airSigh));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateForkliftSnoreSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.86f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double t = (double) i / sampleRate;
+            double p = (double) i / numSamples;
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.86 + noise * 0.14;
+            double sample = 0.0;
+            if (p < 0.52) {
+                // Raspy cartoon snore inhale ("hrrrk...")
+                double ip = p / 0.52;
+                double env = Math.sin(ip * Math.PI);
+                double flutter = 0.55 + 0.45 * Math.sin(2.0 * Math.PI * (22.0 + 6.0 * ip) * t);
+                double throat = Math.tanh(Math.sin(2.0 * Math.PI * (125.0 + 30.0 * ip) * t) * 2.0) * 6200.0;
+                sample = (throat + lp * 7800.0) * flutter * env;
+            } else if (p > 0.62) {
+                // Soft sleepy exhale ("...pffshh")
+                double ep = (p - 0.62) / 0.38;
+                double env = Math.sin(ep * Math.PI);
+                double sigh = Math.sin(2.0 * Math.PI * (175.0 - 55.0 * ep) * t) * 2400.0;
+                sample = (lp * 6800.0 + sigh) * env;
             }
             short val = (short) Math.max(-32000, Math.min(32000, sample));
             pcm[i * 2] = (byte) (val & 0xff);
