@@ -102,6 +102,12 @@ public class SaveManager {
         props.setProperty("botSortBins", String.valueOf(bot.isSortBinsEnabled()));
         props.setProperty("botProcessMachines", String.valueOf(bot.isProcessMachinesEnabled()));
         props.setProperty("botWakeForklift", String.valueOf(bot.isWakeForkliftEnabled()));
+        props.setProperty("tutSortingDone",     String.valueOf(controller.isTutSortingDone()));
+        props.setProperty("tutDismantlerDone",  String.valueOf(controller.isTutDismantlerDone()));
+        props.setProperty("tutWasherDone",      String.valueOf(controller.isTutWasherDone()));
+        props.setProperty("tutNeutralizerDone", String.valueOf(controller.isTutNeutralizerDone()));
+        props.setProperty("tutSpeedUpDone",     String.valueOf(controller.isTutSpeedUpDone()));
+        props.setProperty("tutShopDone",        String.valueOf(controller.isTutShopDone()));
 
         String existingLink = readLinkedFilePath(activeSlot);
         if (existingLink != null && !existingLink.isEmpty()) {
@@ -185,6 +191,14 @@ public class SaveManager {
             boolean defaultP1Done = controller.hasActiveRun();
             controller.setP1Customized(Boolean.parseBoolean(props.getProperty("p1Customized", String.valueOf(defaultP1Done))));
             controller.setP2Customized(Boolean.parseBoolean(props.getProperty("p2Customized", "false")));
+
+            int effMax = Math.max(savedLvl, savedMaxLvl);
+            controller.setTutSortingDone(Boolean.parseBoolean(props.getProperty("tutSortingDone", String.valueOf(effMax >= 1))));
+            controller.setTutDismantlerDone(Boolean.parseBoolean(props.getProperty("tutDismantlerDone", String.valueOf(effMax >= model.level.FacilityLevel.DISMANTLER_UNLOCK_LEVEL))));
+            controller.setTutWasherDone(Boolean.parseBoolean(props.getProperty("tutWasherDone", String.valueOf(effMax >= model.level.FacilityLevel.WASHER_UNLOCK_LEVEL))));
+            controller.setTutNeutralizerDone(Boolean.parseBoolean(props.getProperty("tutNeutralizerDone", String.valueOf(effMax >= model.level.FacilityLevel.NEUTRALIZER_UNLOCK_LEVEL))));
+            controller.setTutSpeedUpDone(Boolean.parseBoolean(props.getProperty("tutSpeedUpDone", String.valueOf(effMax >= 1))));
+            controller.setTutShopDone(Boolean.parseBoolean(props.getProperty("tutShopDone", String.valueOf(effMax >= 2))));
             writeLastSlot(activeSlot);
             return true;
         } catch (Exception e) {

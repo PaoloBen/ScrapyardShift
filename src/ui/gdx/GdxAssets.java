@@ -32,6 +32,7 @@ public class GdxAssets {
     public final Texture botTexture;
     public final Texture incineratorTexture;
     public final Texture forkliftTexture;
+    public final Texture[] forkliftMoveFrames = new Texture[4];
     public final Texture currencyIconTexture;
     public final Texture beltHorizontalTexture;
     public final Texture beltVerticalTexture;
@@ -235,6 +236,18 @@ public class GdxAssets {
         botTexture = PixelArtGenerator.loadOrCreate("player/cleaner_bot.png", this::createBotPixmap);
         incineratorTexture = PixelArtGenerator.loadOrCreate("stations/incinerator_v2.png", PixelArtGenerator::buildIncineratorSprite);
         forkliftTexture = PixelArtGenerator.loadOrCreate("stations/forklift_vehicle_v2.png", PixelArtGenerator::buildForkliftSprite);
+        forkliftMoveFrames[0] = forkliftTexture;
+        for (int i = 1; i <= 3; i++) {
+            FileHandle fh = Gdx.files.local("src/assets/stations/forklift_vehicle_v2_" + i + ".png");
+            if (!fh.exists()) fh = Gdx.files.local("assets/stations/forklift_vehicle_v2_" + i + ".png");
+            if (fh.exists()) {
+                Texture t = new Texture(fh);
+                t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+                forkliftMoveFrames[i] = t;
+            } else {
+                forkliftMoveFrames[i] = forkliftTexture;
+            }
+        }
         currencyIconTexture = PixelArtGenerator.loadOrCreate("ui/currency_icon.png", PixelArtGenerator::buildCurrencyIcon);
         beltHorizontalTexture = PixelArtGenerator.loadOrCreate("stations/belt_horizontal.png", PixelArtGenerator::buildBeltHorizontalSprite);
         beltVerticalTexture = PixelArtGenerator.loadOrCreate("stations/belt_vertical.png", PixelArtGenerator::buildBeltVerticalSprite);
@@ -1709,6 +1722,11 @@ public class GdxAssets {
         botTexture.dispose();
         incineratorTexture.dispose();
         forkliftTexture.dispose();
+        for (int i = 1; i < forkliftMoveFrames.length; i++) {
+            if (forkliftMoveFrames[i] != null && forkliftMoveFrames[i] != forkliftTexture) {
+                forkliftMoveFrames[i].dispose();
+            }
+        }
         currencyIconTexture.dispose();
         beltHorizontalTexture.dispose();
         beltVerticalTexture.dispose();

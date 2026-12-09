@@ -45,12 +45,6 @@ public class DynamicFacilityLevel extends FacilityLevel {
     }
 
     @Override
-    public WasteItem spawnItem(double startX, double startY, int lane) {
-        int tier = getLevelNumber() < 8 ? 2 : 3;
-        return WasteFactory.createItemForTier(tier, startX, startY, lane);
-    }
-
-    @Override
     public int[] getStageLayout() {
         return STAGE_PRESETS[layoutPreset];
     }

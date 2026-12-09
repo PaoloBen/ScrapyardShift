@@ -32,8 +32,4 @@ public class TyphoonLevel extends FacilityLevel {
         }
     }
 
-    @Override
-    public WasteItem spawnItem(double startX, double startY, int lane) {
-        return WasteFactory.createItemForTier(3, startX, startY, lane);
-    }
 }

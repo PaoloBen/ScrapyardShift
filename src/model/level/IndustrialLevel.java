@@ -23,8 +23,4 @@ public class IndustrialLevel extends FacilityLevel {
         return new int[]{ 185, 368,  325, 368,  465, 368,  605, 368 };
     }
 
-    @Override
-    public WasteItem spawnItem(double startX, double startY, int lane) {
-        return WasteFactory.createItemForTier(2, startX, startY, lane);
-    }
 }

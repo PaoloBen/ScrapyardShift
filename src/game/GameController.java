@@ -82,12 +82,20 @@ public class GameController {
     private int lastEarnedShiftCredits = 0;
     private double stationOverclockAccum = 0.0;
     private boolean shiftVictoryPending = false;
+    private boolean tutSortingDone = false;
+    private boolean tutDismantlerDone = false;
+    private boolean tutWasherDone = false;
+    private boolean tutNeutralizerDone = false;
+    private boolean tutSpeedUpDone = false;
+    private boolean tutShopDone = false;
+    private final Queue<WasteItem> tutorialSpawnQueue = new ArrayDeque<>();
 
     public GameController(String playerName) {
         this.player = new Player(playerName);
         this.player2 = new Player("Operator 2");
         this.player2.setKeyboardAimMode(true);
-        this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
+        this.player.getCosmetics().applyDefaultP1();
+        this.player2.getCosmetics().applyDefaultP2();
         this.levels = List.of(
                 // Island 1: Coastal Eco-Isle
                 new BarangayLevel().withTitle("Coastal Dock MRF"),                 // 1
@@ -139,9 +147,7 @@ public class GameController {
             bays.put(type, new StorageBay(type, 4, 765, bayY));
             bayY += 92;
         }
-        stations.add(new WorkStation(StationType.WASHER, 80, 350));
-        stations.add(new WorkStation(StationType.DISMANTLER, 230, 350));
-        stations.add(new WorkStation(StationType.NEUTRALIZER, 380, 350));
+        applyStageLayout();
     }
 
     // Returns current Speed Stage (1 to 4) based on the 5-minute countdown timer!
@@ -404,7 +410,10 @@ public class GameController {
         int baseInterval = Math.max(70, 175 - (level.getLevelNumber() * 5));
         int spawnInterval = Math.max(42, (int) (baseInterval / stageMult));
         if (spawnTimer >= spawnInterval && beltItems.size() < 6) {
-            beltItems.add(level.spawnItem(beltStartX, beltStartY, 1));
+            WasteItem nextItem = !tutorialSpawnQueue.isEmpty()
+                    ? tutorialSpawnQueue.poll()
+                    : level.spawnItem(beltStartX, beltStartY, 1);
+            beltItems.add(nextItem);
             spawnTimer = 0;
         }
 
@@ -1088,6 +1097,7 @@ public class GameController {
         this.gameWon = false;
         this.shop.applyPendingUpgrades(player, cleanerBot, bays.values());
         applyStageLayout();
+        prepareTutorialSpawnQueue();
         this.player.resetPosition(coopMode ? 365 : 400, 260);
         this.player2.setSpeedMultiplier(this.player.getSpeedMultiplier());
         this.player2.resetPosition(445, 260);
@@ -1099,10 +1109,22 @@ public class GameController {
     public void applyStageLayout() {
         FacilityLevel lvl = getCurrentLevel();
         int[] st = lvl.getStageLayout();
-        if (stations.size() >= 3) {
-            stations.get(0).setPosition(st[0], st[1]);
-            stations.get(1).setPosition(st[2], st[3]);
-            stations.get(2).setPosition(st[4], st[5]);
+        int activeStationLv = shop.getStationLevel();
+        stations.clear();
+        if (lvl.isStationUnlocked(StationType.WASHER)) {
+            WorkStation ws = new WorkStation(StationType.WASHER, st[0], st[1]);
+            ws.setUpgradeLevel(activeStationLv);
+            stations.add(ws);
+        }
+        if (lvl.isStationUnlocked(StationType.DISMANTLER)) {
+            WorkStation ws = new WorkStation(StationType.DISMANTLER, st[2], st[3]);
+            ws.setUpgradeLevel(activeStationLv);
+            stations.add(ws);
+        }
+        if (lvl.isStationUnlocked(StationType.NEUTRALIZER)) {
+            WorkStation ws = new WorkStation(StationType.NEUTRALIZER, st[4], st[5]);
+            ws.setUpgradeLevel(activeStationLv);
+            stations.add(ws);
         }
         this.forkliftHomeX = st[6];
         this.forkliftHomeY = st[7];
@@ -1130,6 +1152,27 @@ public class GameController {
         }
     }
 
+    private void prepareTutorialSpawnQueue() {
+        tutorialSpawnQueue.clear();
+        int lvlNum = getCurrentLevel().getLevelNumber();
+        if (lvlNum == 1 && !tutSortingDone) {
+            tutorialSpawnQueue.add(new model.item.BananaPeel(beltStartX, beltStartY, 1));
+            tutorialSpawnQueue.add(new model.item.AluminumCan(beltStartX, beltStartY, 1));
+            tutorialSpawnQueue.add(new model.item.SachetWrapper(beltStartX, beltStartY, 1));
+            tutorialSpawnQueue.add(new model.item.MedicalSyringe(beltStartX, beltStartY, 1));
+            spawnTimer = 115;
+        } else if (lvlNum == FacilityLevel.DISMANTLER_UNLOCK_LEVEL && !tutDismantlerDone) {
+            tutorialSpawnQueue.add(new model.item.BrokenPhone(beltStartX, beltStartY, 1, false));
+            spawnTimer = 115;
+        } else if (lvlNum == FacilityLevel.WASHER_UNLOCK_LEVEL && !tutWasherDone) {
+            tutorialSpawnQueue.add(new model.item.PlasticBottle(beltStartX, beltStartY, 1, false));
+            spawnTimer = 115;
+        } else if (lvlNum == FacilityLevel.NEUTRALIZER_UNLOCK_LEVEL && !tutNeutralizerDone) {
+            tutorialSpawnQueue.add(new model.item.LithiumBattery(beltStartX, beltStartY, 1));
+            spawnTimer = 115;
+        }
+    }
+
     public void completeShiftPromotion() {
         shiftVictoryPending = false;
         shop.applyPendingUpgrades(player, cleanerBot, bays.values());
@@ -1151,6 +1194,7 @@ public class GameController {
             player2.setSpeedMultiplier(player.getSpeedMultiplier());
             cleanerBot.reset();
             applyStageLayout();
+            prepareTutorialSpawnQueue();
             player.resetPosition(coopMode ? 365 : 400, 260);
             player2.resetPosition(445, 260);
             nudgePlayerOutOfObstacles();
@@ -1191,12 +1235,18 @@ public class GameController {
         this.player.resetUpgrades();
         this.player.resetScore();
         this.player.clearPendingCredits();
-        this.player.getCosmetics().resetDefaults();
+        this.player.getCosmetics().applyDefaultP1();
         this.player2.resetUpgrades();
-        this.player2.getCosmetics().resetDefaults();
-        this.player2.getCosmetics().setSavedIndices(1, 1, 1, 0);
+        this.player2.getCosmetics().applyDefaultP2();
         this.p1Customized = false;
         this.p2Customized = false;
+        this.tutSortingDone = false;
+        this.tutDismantlerDone = false;
+        this.tutWasherDone = false;
+        this.tutNeutralizerDone = false;
+        this.tutSpeedUpDone = false;
+        this.tutShopDone = false;
+        this.tutorialSpawnQueue.clear();
         this.cleanerBot.setLevel(0);
         this.cleanerBot.setPriority(model.bot.CleanerBot.BotPriority.BALANCED);
         this.cleanerBot.setSortBinsEnabled(true);
@@ -1215,6 +1265,7 @@ public class GameController {
         this.player.clearPendingCredits();
         this.shop.applyPendingUpgrades(player, cleanerBot, bays.values());
         applyStageLayout();
+        prepareTutorialSpawnQueue();
         this.spawnTimer = 0;
         this.beltItems.clear();
         this.thrownItems.clear();
@@ -1290,6 +1341,18 @@ public class GameController {
     public void setInLockerRoom(boolean inLockerRoom) { this.inLockerRoom = inLockerRoom; }
     public boolean isGameOver() { return gameOver; }
     public boolean isGameWon() { return gameWon; }
+    public boolean isTutSortingDone() { return tutSortingDone; }
+    public void setTutSortingDone(boolean done) { this.tutSortingDone = done; }
+    public boolean isTutDismantlerDone() { return tutDismantlerDone; }
+    public void setTutDismantlerDone(boolean done) { this.tutDismantlerDone = done; }
+    public boolean isTutWasherDone() { return tutWasherDone; }
+    public void setTutWasherDone(boolean done) { this.tutWasherDone = done; }
+    public boolean isTutNeutralizerDone() { return tutNeutralizerDone; }
+    public void setTutNeutralizerDone(boolean done) { this.tutNeutralizerDone = done; }
+    public boolean isTutSpeedUpDone() { return tutSpeedUpDone; }
+    public void setTutSpeedUpDone(boolean done) { this.tutSpeedUpDone = done; }
+    public boolean isTutShopDone() { return tutShopDone; }
+    public void setTutShopDone(boolean done) { this.tutShopDone = done; }
     private WorkStation findCatchingStation(double cx, double cy) {
         for (WorkStation ws : stations) {
             if (ws.isEmpty() && !ws.isBroken()

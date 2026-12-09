@@ -1,6 +1,8 @@
 package model.level;
 
 import model.item.WasteItem;
+import model.item.WasteFactory;
+import model.station.StationType;
 
 import java.util.Random;
 
@@ -19,7 +21,25 @@ public abstract class FacilityLevel {
         this.beltSpeed = beltSpeed;
     }
 
-    public abstract WasteItem spawnItem(double startX, double startY, int lane);
+    public static final int DISMANTLER_UNLOCK_LEVEL  = 5;
+    public static final int WASHER_UNLOCK_LEVEL      = 9;
+    public static final int NEUTRALIZER_UNLOCK_LEVEL = 13;
+
+    public static boolean isStationUnlockedForLevel(StationType type, int levelNumber) {
+        return switch (type) {
+            case DISMANTLER  -> levelNumber >= DISMANTLER_UNLOCK_LEVEL;
+            case WASHER      -> levelNumber >= WASHER_UNLOCK_LEVEL;
+            case NEUTRALIZER -> levelNumber >= NEUTRALIZER_UNLOCK_LEVEL;
+        };
+    }
+
+    public boolean isStationUnlocked(StationType type) {
+        return isStationUnlockedForLevel(type, levelNumber);
+    }
+
+    public WasteItem spawnItem(double startX, double startY, int lane) {
+        return WasteFactory.createItemForLevel(levelNumber, startX, startY, lane);
+    }
 
     // [WasherX, WasherY, DismantlerX, DismantlerY, NeutralizerX, NeutralizerY, ForkliftX, ForkliftY]
     public int[] getStageLayout() {

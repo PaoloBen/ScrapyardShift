@@ -23,8 +23,4 @@ public class HarborLevel extends FacilityLevel {
         return new int[]{ 765, 72,  765, 164,  765, 256,  765, 348 };
     }
 
-    @Override
-    public WasteItem spawnItem(double startX, double startY, int lane) {
-        return WasteFactory.createItemForTier(3, startX, startY, lane);
-    }
 }

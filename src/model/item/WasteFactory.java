@@ -1,33 +1,77 @@
 package model.item;
 
+import model.level.FacilityLevel;
+import model.station.StationType;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 public class WasteFactory {
     private static final Random RANDOM = new Random();
 
     private WasteFactory() {
-        // Utility factory class
+    }
+
+    public static WasteItem createItemForLevel(int levelNumber, double startX, double startY, int lane) {
+        List<StationType> unlocked = new ArrayList<>(3);
+        if (FacilityLevel.isStationUnlockedForLevel(StationType.DISMANTLER, levelNumber)) {
+            unlocked.add(StationType.DISMANTLER);
+        }
+        if (FacilityLevel.isStationUnlockedForLevel(StationType.WASHER, levelNumber)) {
+            unlocked.add(StationType.WASHER);
+        }
+        if (FacilityLevel.isStationUnlockedForLevel(StationType.NEUTRALIZER, levelNumber)) {
+            unlocked.add(StationType.NEUTRALIZER);
+        }
+
+        double processableChance = switch (unlocked.size()) {
+            case 0 -> 0.0;
+            case 1 -> 0.28;
+            case 2 -> 0.40;
+            default -> 0.51;
+        };
+
+        if (!unlocked.isEmpty() && RANDOM.nextDouble() < processableChance) {
+            StationType chosen = unlocked.get(RANDOM.nextInt(unlocked.size()));
+            return createItemForStation(chosen, startX, startY, lane);
+        }
+
+        BinType[] bins = BinType.values();
+        return createReadyItemForBin(bins[RANDOM.nextInt(bins.length)], startX, startY, lane);
+    }
+
+    public static WasteItem createReadyItemForBin(BinType bin, double startX, double startY, int lane) {
+        return switch (bin) {
+            case BIODEGRADABLE -> RANDOM.nextBoolean()
+                    ? new BananaPeel(startX, startY, lane)
+                    : new SpoiledMango(startX, startY, lane);
+            case RECYCLABLE -> RANDOM.nextBoolean()
+                    ? new AluminumCan(startX, startY, lane)
+                    : new PlasticBottle(startX, startY, lane, true);
+            case RESIDUAL -> new SachetWrapper(startX, startY, lane);
+            case HAZARDOUS -> new MedicalSyringe(startX, startY, lane);
+        };
+    }
+
+    public static WasteItem createItemForStation(StationType station, double startX, double startY, int lane) {
+        return switch (station) {
+            case DISMANTLER -> new BrokenPhone(startX, startY, lane, false);
+            case WASHER -> RANDOM.nextBoolean()
+                    ? new PlasticBottle(startX, startY, lane, false)
+                    : new GreasyPizzaBox(startX, startY, lane, false);
+            case NEUTRALIZER -> RANDOM.nextBoolean()
+                    ? new LithiumBattery(startX, startY, lane)
+                    : new LeakingChemicalJug(startX, startY, lane, false);
+        };
     }
 
     public static WasteItem createItemForTier(int tier, double startX, double startY, int lane) {
-        int poolSize = switch (tier) {
-            case 1 -> 5;  // Shift 1: Basic items + Washable plastics/boxes
-            case 2 -> 8;  // Shift 2: Adds E-Waste & Batteries
-            default -> 10; // Shift 3: Full 10-item pool including Syringes & Leaking Chemicals
+        int lvl = switch (tier) {
+            case 1 -> 1;
+            case 2 -> FacilityLevel.DISMANTLER_UNLOCK_LEVEL;
+            default -> FacilityLevel.NEUTRALIZER_UNLOCK_LEVEL;
         };
-
-        int roll = RANDOM.nextInt(poolSize);
-        return switch (roll) {
-            case 0 -> new BananaPeel(startX, startY, lane);
-            case 1 -> new SpoiledMango(startX, startY, lane);
-            case 2 -> new AluminumCan(startX, startY, lane);
-            case 3 -> new SachetWrapper(startX, startY, lane);
-            case 4 -> new PlasticBottle(startX, startY, lane, RANDOM.nextBoolean());
-            case 5 -> new GreasyPizzaBox(startX, startY, lane, false);
-            case 6 -> new BrokenPhone(startX, startY, lane, false);
-            case 7 -> new LithiumBattery(startX, startY, lane);
-            case 8 -> new MedicalSyringe(startX, startY, lane);
-            default -> new LeakingChemicalJug(startX, startY, lane, false);
-        };
+        return createItemForLevel(lvl, startX, startY, lane);
     }
 }

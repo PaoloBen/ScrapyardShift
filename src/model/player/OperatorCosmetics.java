@@ -154,17 +154,37 @@ public class OperatorCosmetics {
     }
 
     public void resetDefaults() {
+        applyDefaultP1();
+    }
+
+    public void applyDefaultP1() {
         this.bodyTypeIndex = 0;
         this.hatStyleIndex = 0;
         this.hardhatIndex = 0;
-        this.hairStyleIndex = 0;
-        this.hairColorIndex = 0;
+        this.hairStyleIndex = 2;
+        this.hairColorIndex = 1;
         this.eyeColorIndex = 0;
-        this.faceFeatureIndex = 0;
-        this.suitStyleIndex = 0;
+        this.faceFeatureIndex = 6;
+        this.suitStyleIndex = 2;
         this.suitIndex = 0;
-        this.skinIndex = 2;
+        this.skinIndex = 1;
         this.bootColorIndex = 7;
+        this.visorIndex = 4;
+        clearCustomColors();
+    }
+
+    public void applyDefaultP2() {
+        this.bodyTypeIndex = 1;
+        this.hatStyleIndex = 1;
+        this.hardhatIndex = 2;
+        this.hairStyleIndex = 3;
+        this.hairColorIndex = 2;
+        this.eyeColorIndex = 1;
+        this.faceFeatureIndex = 1;
+        this.suitStyleIndex = 1;
+        this.suitIndex = 4;
+        this.skinIndex = 1;
+        this.bootColorIndex = 1;
         this.visorIndex = 4;
         clearCustomColors();
     }
