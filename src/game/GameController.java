@@ -88,7 +88,7 @@ public class GameController {
     private boolean tutNeutralizerDone = false;
     private boolean tutSpeedUpDone = false;
     private boolean tutShopDone = false;
-    private final Queue<WasteItem> tutorialSpawnQueue = new ArrayDeque<>();
+    private final Deque<WasteItem> tutorialSpawnQueue = new ArrayDeque<>();
 
     public GameController(String playerName) {
         this.player = new Player(playerName);
@@ -276,7 +276,8 @@ public class GameController {
             tryDispatchForklift();
         }
 
-        // Update Thrown / Rolling Floor Items (sub-stepped so fast throws never clip or skip empty stations!)
+        // Update Thrown / Rolling Floor Items (sub-stepped so fast throws never clip or skip empty/finished stations!)
+        List<WasteItem> swappedOutItems = null;
         Iterator<WasteItem> thrownIt = thrownItems.iterator();
         while (thrownIt.hasNext()) {
             WasteItem item = thrownIt.next();
@@ -290,28 +291,56 @@ public class GameController {
                 for (int s = 0; s < subSteps; s++) {
                     double oldX = item.getX();
                     double oldY = item.getY();
-                    double nextX = oldX + item.getVx() / subSteps;
-                    double nextY = oldY + item.getVy() / subSteps;
+                    double inVx = item.getVx();
+                    double inVy = item.getVy();
+                    double nextX = oldX + inVx / subSteps;
+                    double nextY = oldY + inVy / subSteps;
                     boolean canCatch = item.isPlayerThrown();
+                    boolean canSwap = canCatch && item.getRequiredStation() != null;
 
-                    // 1. Generous swept catch check for empty, working stations BEFORE obstacle bounce
+                    // 1. Generous swept catch check for empty or finished stations BEFORE obstacle bounce
                     if (canCatch) {
-                        WorkStation catchWs = findCatchingStation(nextX + 23, nextY + 23);
-                        if (catchWs != null && tryLoadItemIntoStation(item, catchWs)) {
-                            item.stopProjectile();
-                            thrownIt.remove();
-                            loaded = true;
-                            break;
+                        WorkStation catchWs = findCatchingStation(nextX + 23, nextY + 23, canSwap);
+                        if (catchWs != null) {
+                            if (catchWs.isEmpty()) {
+                                if (tryLoadItemIntoStation(item, catchWs)) {
+                                    item.stopProjectile();
+                                    thrownIt.remove();
+                                    loaded = true;
+                                    break;
+                                }
+                            } else if (canSwap && catchWs.isReadyToSwap()) {
+                                WasteItem ejected = ejectFinishedFromStation(catchWs, inVx, inVy);
+                                if (tryLoadItemIntoStation(item, catchWs)) {
+                                    item.stopProjectile();
+                                    thrownIt.remove();
+                                    if (ejected != null) {
+                                        if (swappedOutItems == null) swappedOutItems = new ArrayList<>(2);
+                                        swappedOutItems.add(ejected);
+                                        bounceEvents.add(new ItemBounceEvent(
+                                                catchWs.getX() + 42, catchWs.getY() + 36,
+                                                ejected.getDisplayTag(), 0.55f, true));
+                                        popups.add(new FloatingText("SWAPPED! (" + ejected.getDisplayTag() + ")",
+                                                catchWs.getX() - 20, catchWs.getY() - 24, Color.GREEN));
+                                        lastFeedback = "Swapped " + item.getDisplayTag() + " into "
+                                                + catchWs.getType().getLabel() + " & popped out " + ejected.getDisplayTag() + "!";
+                                    }
+                                    loaded = true;
+                                    break;
+                                } else if (ejected != null) {
+                                    catchWs.placeItem(ejected);
+                                }
+                            }
                         }
                     }
 
                     // 2. Step X axis & ricochet only when moving INTO a wall or solid obstacle
-                    boolean wasBlockedX = isItemObstacleBlocked(oldX + 23, oldY + 23, 12, item.getZ(), canCatch);
+                    boolean wasBlockedX = isItemObstacleBlocked(oldX + 23, oldY + 23, 12, item.getZ(), canCatch, canSwap);
                     if ((nextX < 18 && item.getVx() < 0) || (nextX > 835 && item.getVx() > 0)) {
                         item.setPosition(Math.max(18, Math.min(835, nextX)), oldY);
                         item.bounceX(0.68);
                         bouncedSolid = true;
-                    } else if (!wasBlockedX && isItemObstacleBlocked(nextX + 23, oldY + 23, 12, item.getZ(), canCatch)) {
+                    } else if (!wasBlockedX && isItemObstacleBlocked(nextX + 23, oldY + 23, 12, item.getZ(), canCatch, canSwap)) {
                         item.bounceX(0.64);
                         bouncedSolid = true;
                     } else {
@@ -320,12 +349,12 @@ public class GameController {
 
                     // 3. Step Y axis & ricochet only when moving INTO a wall or solid obstacle
                     double curX = item.getX();
-                    boolean wasBlockedY = isItemObstacleBlocked(curX + 23, oldY + 23, 12, item.getZ(), canCatch);
+                    boolean wasBlockedY = isItemObstacleBlocked(curX + 23, oldY + 23, 12, item.getZ(), canCatch, canSwap);
                     if ((nextY < 52 && item.getVy() < 0) || (nextY > 440 && item.getVy() > 0)) {
                         item.setPosition(curX, Math.max(52, Math.min(440, nextY)));
                         item.bounceY(0.68);
                         bouncedSolid = true;
-                    } else if (!wasBlockedY && isItemObstacleBlocked(curX + 23, nextY + 23, 12, item.getZ(), canCatch)) {
+                    } else if (!wasBlockedY && isItemObstacleBlocked(curX + 23, nextY + 23, 12, item.getZ(), canCatch, canSwap)) {
                         item.bounceY(0.64);
                         bouncedSolid = true;
                     } else {
@@ -364,6 +393,9 @@ public class GameController {
                     }
                 }
             }
+        }
+        if (swappedOutItems != null) {
+            thrownItems.addAll(swappedOutItems);
         }
 
         // Tick WorkStations (Base 1.0x speed + gentle +8% speed per Turbo Overclock level, max 1.8x at Lv.10)
@@ -797,7 +829,8 @@ public class GameController {
         StorageBay nearBay = getNearbyBay(actor, 96);
         if (nearBay != null && !nearBay.isBeingHauled()) return true;
         WorkStation nearStation = getNearbyStation(actor, 92);
-        return nearStation != null && nearStation.isEmpty() && !nearStation.isBroken();
+        if (nearStation == null || nearStation.isBroken()) return false;
+        return nearStation.isEmpty() || (nearStation.isReadyToSwap() && held.getRequiredStation() != null);
     }
 
     public void throwHeldItem(float chargeRatio) {
@@ -863,6 +896,21 @@ public class GameController {
             if (nearStation != null && nearStation.isEmpty()) {
                 if (tryLoadItemIntoStation(held, nearStation)) {
                     actor.setHeldItem(null);
+                }
+                return;
+            }
+            if (nearStation != null && nearStation.isReadyToSwap() && held.getRequiredStation() != null) {
+                WasteItem finished = nearStation.removeItem();
+                if (tryLoadItemIntoStation(held, nearStation)) {
+                    actor.setHeldItem(finished);
+                    if (finished != null) {
+                        popups.add(new FloatingText("SWAPPED: " + finished.getDisplayTag(),
+                                px - 38, py - 28, Color.GREEN));
+                        lastFeedback = "Swapped " + held.getDisplayTag() + " in & grabbed processed "
+                                + finished.getDisplayTag() + "!";
+                    }
+                } else if (finished != null) {
+                    nearStation.placeItem(finished);
                 }
                 return;
             }
@@ -1079,6 +1127,7 @@ public class GameController {
         this.currentLevelIndex = clamped;
         this.activeRun = true;
         this.transportedTrash = 0;
+        this.screenShake = 0;
         this.shiftTimerTicks = SHIFT_DURATION_TICKS;
         this.spawnTimer = 0;
         this.beltItems.clear();
@@ -1173,6 +1222,18 @@ public class GameController {
         }
     }
 
+    public WasteItem enqueuePriorityTutorialItem(BinType binType) {
+        WasteItem item = switch (binType) {
+            case BIODEGRADABLE -> new model.item.SpoiledMango(beltStartX, beltStartY, 1);
+            case RECYCLABLE    -> new model.item.PlasticBottle(beltStartX, beltStartY, 1, true);
+            case RESIDUAL      -> new model.item.SachetWrapper(beltStartX, beltStartY, 1);
+            case HAZARDOUS     -> new model.item.MedicalSyringe(beltStartX, beltStartY, 1);
+        };
+        tutorialSpawnQueue.addFirst(item);
+        spawnTimer = 145;
+        return item;
+    }
+
     public void completeShiftPromotion() {
         shiftVictoryPending = false;
         shop.applyPendingUpgrades(player, cleanerBot, bays.values());
@@ -1184,6 +1245,7 @@ public class GameController {
             }
             currentLevelIndex++;
             this.transportedTrash = 0;
+            this.screenShake = 0;
             this.shiftTimerTicks = SHIFT_DURATION_TICKS;
             beltItems.clear();
             thrownItems.clear();
@@ -1212,6 +1274,7 @@ public class GameController {
     public void loadSavedProgress(int savedLevelIdx, int savedScore) {
         this.currentLevelIndex = Math.max(0, Math.min(levels.size() - 1, savedLevelIdx));
         this.maxUnlockedLevel = Math.max(this.maxUnlockedLevel, this.currentLevelIndex);
+        this.screenShake = 0;
         this.shiftTimerTicks = SHIFT_DURATION_TICKS;
         this.player.resetScore();
         this.player.clearPendingCredits();
@@ -1261,6 +1324,7 @@ public class GameController {
         // Keeps currentLevelIndex as-is so restarting only resets the current facility!
         this.transportedTrash = 0;
         this.lastEarnedShiftCredits = 0;
+        this.screenShake = 0;
         this.shiftTimerTicks = SHIFT_DURATION_TICKS;
         this.player.clearPendingCredits();
         this.shop.applyPendingUpgrades(player, cleanerBot, bays.values());
@@ -1322,6 +1386,7 @@ public class GameController {
     public List<String> getMistakeLog() { return mistakeLog; }
     public String getLastFeedback() { return lastFeedback; }
     public int getScreenShake() { return screenShake; }
+    public void clearScreenShake() { this.screenShake = 0; }
     public int getForkliftX() { return (int) forkliftX; }
     public int getForkliftY() { return (int) forkliftY; }
     public boolean isForkliftFacingLeft() { return forkliftFacingLeft; }
@@ -1353,17 +1418,52 @@ public class GameController {
     public void setTutSpeedUpDone(boolean done) { this.tutSpeedUpDone = done; }
     public boolean isTutShopDone() { return tutShopDone; }
     public void setTutShopDone(boolean done) { this.tutShopDone = done; }
-    private WorkStation findCatchingStation(double cx, double cy) {
+    private WasteItem ejectFinishedFromStation(WorkStation station, double inVx, double inVy) {
+        WasteItem ejected = station.removeItem();
+        if (ejected == null) return null;
+
+        double inLen = Math.hypot(inVx, inVy);
+        double dirX = (inLen > 0.1) ? (-inVx / inLen) : 0.0;
+        double dirY = (inLen > 0.1) ? (-inVy / inLen) : 1.0;
+
+        double stCx = station.getX() + 42.0;
+        double stCy = station.getY() + 36.0;
+        double spawnCx = Math.max(36.0, Math.min(835.0, stCx + dirX * 48.0));
+        double spawnCy = Math.max(66.0, Math.min(435.0, stCy + dirY * 44.0));
+
+        if (isPointBlocked(spawnCx, spawnCy, 14)) {
+            double[][] dirs = { {0, 1}, {0, -1}, {1, 0}, {-1, 0} };
+            for (double[] d : dirs) {
+                double tx = Math.max(36.0, Math.min(835.0, stCx + d[0] * 52.0));
+                double ty = Math.max(66.0, Math.min(435.0, stCy + d[1] * 48.0));
+                if (!isPointBlocked(tx, ty, 14)) {
+                    dirX = d[0];
+                    dirY = d[1];
+                    spawnCx = tx;
+                    spawnCy = ty;
+                    break;
+                }
+            }
+        }
+
+        ejected.setPosition(spawnCx - 23.0, spawnCy - 23.0);
+        ejected.launchFromMachine(dirX * 3.4, dirY * 3.4);
+        return ejected;
+    }
+
+    private WorkStation findCatchingStation(double cx, double cy, boolean allowFinishedSwap) {
         for (WorkStation ws : stations) {
-            if (ws.isEmpty() && !ws.isBroken()
-                    && circleIntersectsRect(cx, cy, 16, ws.getX() + 2, ws.getY() + 2, 80, 68)) {
+            if (ws.isBroken()) continue;
+            boolean canCatch = ws.isEmpty() || (allowFinishedSwap && ws.isReadyToSwap());
+            if (canCatch && circleIntersectsRect(cx, cy, 16, ws.getX() + 2, ws.getY() + 2, 80, 68)) {
                 return ws;
             }
         }
         return null;
     }
 
-    private boolean isItemObstacleBlocked(double cx, double cy, double radius, double zHeight, boolean ignoreEmptyWorkingStations) {
+    private boolean isItemObstacleBlocked(double cx, double cy, double radius, double zHeight,
+                                          boolean ignoreEmptyWorkingStations, boolean ignoreFinishedSwapStations) {
         // Any airborne throw sails cleanly over the conveyor belt; only floor rolls bump its rails
         if (zHeight < 3.0) {
             boolean horizontal = Math.abs(beltEndX - beltStartX) >= Math.abs(beltEndY - beltStartY);
@@ -1379,7 +1479,10 @@ public class GameController {
         }
         if (circleIntersectsRect(cx, cy, radius, beltEndX - 14, beltEndY - 10, 74, 66)) return true;
         for (WorkStation ws : stations) {
-            if (ignoreEmptyWorkingStations && ws.isEmpty() && !ws.isBroken()) continue;
+            if (ignoreEmptyWorkingStations && !ws.isBroken()) {
+                if (ws.isEmpty()) continue;
+                if (ignoreFinishedSwapStations && ws.isReadyToSwap()) continue;
+            }
             if (circleIntersectsRect(cx, cy, radius, ws.getX() + 4, ws.getY() + 6, 76, 62)) return true;
         }
         if (forkliftState == ForkliftState.IDLE) {
@@ -1413,8 +1516,10 @@ public class GameController {
         }
     }
 
-    // Checks if a straight short tap-throw will land cleanly inside an empty working machine
+    // Checks if a straight short tap-throw will land cleanly inside an empty or swappable finished machine
     public WorkStation predictQuickThrowStation(Player actor) {
+        WasteItem held = actor.getHeldItem();
+        boolean canSwap = held != null && held.getRequiredStation() != null;
         double x = Math.max(20.0, Math.min(833.0, actor.getX() - 23.0));
         double y = Math.max(54.0, Math.min(438.0, actor.getY() - 23.0));
         double vx = actor.getThrowDx() * 6.8;
@@ -1425,12 +1530,12 @@ public class GameController {
         for (int tick = 1; tick <= 16; tick++) {
             double nextX = x + vx;
             double nextY = y + vy;
-            WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0);
+            WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0, canSwap);
             if (ws != null) return ws;
             if ((nextX < 18 && vx < 0) || (nextX > 835 && vx > 0)
                     || (nextY < 52 && vy < 0) || (nextY > 440 && vy > 0)) return null;
-            if (!isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true)
-                    && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true)) return null;
+            if (!isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true, canSwap)
+                    && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true, canSwap)) return null;
             x = nextX;
             y = nextY;
             if (z > 0.0) {
@@ -1447,8 +1552,10 @@ public class GameController {
         return null;
     }
 
-    // Predicts ONLY the first curved flight arc (stops on machine catch, wall/obstacle hit, or first floor touchdown)
+    // Predicts ONLY the first curved flight arc (stops on machine catch/swap, wall/obstacle hit, or first floor touchdown)
     public ThrowPreview predictThrowTrajectory(Player actor, float chargeRatio) {
+        WasteItem held = actor.getHeldItem();
+        boolean canSwap = held != null && held.getRequiredStation() != null;
         List<ThrowPoint> pts = new ArrayList<>(20);
         double clamped = Math.max(0f, Math.min(1f, chargeRatio));
         double x = Math.max(20.0, Math.min(833.0, actor.getX() - 23.0));
@@ -1465,7 +1572,7 @@ public class GameController {
                 double nextX = x + vx / subSteps;
                 double nextY = y + vy / subSteps;
 
-                WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0);
+                WorkStation ws = findCatchingStation(nextX + 23.0, nextY + 23.0, canSwap);
                 if (ws != null) {
                     pts.add(new ThrowPoint((float) (ws.getX() + 42.0), (float) (ws.getY() + 36.0), (float) z, false));
                     return new ThrowPreview(pts, ws, (float) (ws.getX() + 42.0), (float) (ws.getY() + 36.0));
@@ -1473,8 +1580,8 @@ public class GameController {
 
                 boolean hitWall = (nextX < 18 && vx < 0) || (nextX > 835 && vx > 0)
                         || (nextY < 52 && vy < 0) || (nextY > 440 && vy > 0);
-                boolean hitObs = !isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true)
-                        && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true);
+                boolean hitObs = !isItemObstacleBlocked(x + 23.0, y + 23.0, 12, z, true, canSwap)
+                        && isItemObstacleBlocked(nextX + 23.0, nextY + 23.0, 12, z, true, canSwap);
                 if (hitWall || hitObs) {
                     pts.add(new ThrowPoint((float) (x + 23.0), (float) (y + 23.0), (float) z, false));
                     return new ThrowPreview(pts, null, (float) (x + 23.0), (float) (y + 23.0));

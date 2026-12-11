@@ -22,6 +22,7 @@ public class Player implements Renderable {
     private double y;
     private Direction facing;
     private WasteItem heldItem;
+    public static final int DASH_COOLDOWN_MAX = 45;
     private int dashTimer;
     private int dashCooldown;
     private double walkCycle;
@@ -96,7 +97,7 @@ public class Player implements Renderable {
     public void triggerDash() {
         if (dashCooldown == 0) {
             dashTimer = 10;
-            dashCooldown = 45;
+            dashCooldown = DASH_COOLDOWN_MAX;
         }
     }
 
@@ -265,6 +266,11 @@ public class Player implements Renderable {
     public double getY() { return y; }
     public Direction getFacing() { return facing; }
     public boolean isDashing() { return dashTimer > 0; }
+    public int getDashCooldown() { return dashCooldown; }
+    public boolean isDashReady() { return dashCooldown <= 0; }
+    public float getDashCooldownRatio() {
+        return 1.0f - (Math.max(0, dashCooldown) / (float) DASH_COOLDOWN_MAX);
+    }
     public WasteItem getHeldItem() { return heldItem; }
     public void setHeldItem(WasteItem item) {
         if (item != null && item != this.heldItem) {

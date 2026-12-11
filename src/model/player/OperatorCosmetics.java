@@ -122,6 +122,7 @@ public class OperatorCosmetics {
     private Color customHardhatColor = null;
     private Color customSuitColor = null;
     private Color customBootColor = null;
+    private boolean andrewHairOverride = false;
 
     public void cycleBodyType()    { bodyTypeIndex = (bodyTypeIndex + 1) % BODY_TYPES.length; }
     public void cycleHatStyle()    { hatStyleIndex = (hatStyleIndex + 1) % HAT_STYLES.length; }
@@ -151,6 +152,7 @@ public class OperatorCosmetics {
         bootColorIndex   = r.nextInt(BOOT_COLORS.length);
         visorIndex       = r.nextInt(VISOR_STYLES.length);
         clearCustomColors();
+        andrewHairOverride = false;
     }
 
     public void resetDefaults() {
@@ -171,6 +173,7 @@ public class OperatorCosmetics {
         this.bootColorIndex = 7;
         this.visorIndex = 4;
         clearCustomColors();
+        andrewHairOverride = false;
     }
 
     public void applyDefaultP2() {
@@ -187,7 +190,32 @@ public class OperatorCosmetics {
         this.bootColorIndex = 7;
         this.visorIndex = 4;
         clearCustomColors();
+        andrewHairOverride = false;
     }
+
+    public void applyGuideAndrew() {
+        this.bodyTypeIndex = 0;
+        this.hatStyleIndex = 5;
+        this.hardhatIndex = 0;
+        this.hairStyleIndex = 1;
+        this.hairColorIndex = 4;
+        this.eyeColorIndex = 0;
+        this.faceFeatureIndex = 6;
+        this.suitStyleIndex = 5;
+        this.suitIndex = 8;
+        this.skinIndex = 1;
+        this.bootColorIndex = 4;
+        this.visorIndex = 4;
+        clearCustomColors();
+        this.customEyeColor  = parseHexColor("524030");
+        this.customHairColor = parseHexColor("D98B2E");
+        this.customBootColor = parseHexColor("5F7597");
+        this.customSkinColor = parseHexColor("EF845A");
+        this.customSuitColor = parseHexColor("BAB88B");
+        this.andrewHairOverride = true;
+    }
+
+    public boolean isAndrewHairOverride() { return andrewHairOverride; }
 
     public void clearCustomColors() {
         customSkinColor = null;
@@ -320,5 +348,6 @@ public class OperatorCosmetics {
         this.customHardhatColor = other.customHardhatColor;
         this.customSuitColor    = other.customSuitColor;
         this.customBootColor    = other.customBootColor;
+        this.andrewHairOverride = other.andrewHairOverride;
     }
 }

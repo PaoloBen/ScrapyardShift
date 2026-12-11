@@ -60,6 +60,16 @@ public class ControlConfig {
 
     private final double[] padMoveX = { 0, 0 };
     private final double[] padMoveY = { 0, 0 };
+    private final double[] stickStrongX = { 0, 0 };
+    private final double[] stickStrongY = { 0, 0 };
+    private final double[] stickGraceTimer = { 0, 0 };
+    private final double[] stickSnapbackGuard = { 0, 0 };
+    private final double[] stickOppositeHold = { 0, 0 };
+    private static final double SNAPBACK_STRONG_MAG = 0.50;
+    private static final double SNAPBACK_GRACE_SEC  = 0.095;
+    private static final double SNAPBACK_GUARD_SEC  = 0.115;
+    private static final double SNAPBACK_HOLD_SEC   = 0.075;
+    private static final double SNAPBACK_FORCE_MAG  = 0.80;
     private final double[] kbMoveX = { 0, 0 };
     private final double[] kbMoveY = { 0, 0 };
     private static final double KB_ACCEL_RATE = 7.5;  // ~0.13s ramp to full speed
@@ -218,6 +228,12 @@ public class ControlConfig {
         padUiDpad[0] = padUiDpad[1] = padUiDpad[2] = padUiDpad[3] = false;
         menuStickX = 0;
 
+        double dtSnap = Math.min(0.05, Gdx.graphics.getDeltaTime());
+        for (int p = 0; p < 2; p++) {
+            if (stickGraceTimer[p] > 0.0) stickGraceTimer[p] = Math.max(0.0, stickGraceTimer[p] - dtSnap);
+            if (stickSnapbackGuard[p] > 0.0) stickSnapbackGuard[p] = Math.max(0.0, stickSnapbackGuard[p] - dtSnap);
+        }
+
         updateKeyboardSmoothing(coopMode);
 
         connectedJids[0] = connectedJids[1] = -1;
@@ -272,16 +288,55 @@ public class ControlConfig {
     }
 
     private void applyLeftStick(int playerIdx, float lx, float ly, float deadzone) {
+        double dt = Math.min(0.05, Gdx.graphics.getDeltaTime());
         double mag = Math.hypot(lx, ly);
-        if (mag > deadzone) {
-            double scaled = Math.min(1.0, (mag - deadzone) / (0.95 - deadzone));
-            padMoveX[playerIdx] = (lx / mag) * scaled;
-            padMoveY[playerIdx] = (ly / mag) * scaled;
-            kbMoveX[playerIdx] = 0;
-            kbMoveY[playerIdx] = 0;
-            if (Math.abs(padMoveX[playerIdx]) > Math.abs(menuStickX)) {
-                menuStickX = padMoveX[playerIdx];
+
+        if (mag <= deadzone) {
+            stickOppositeHold[playerIdx] = 0.0;
+            if (stickGraceTimer[playerIdx] > 0.0) {
+                stickSnapbackGuard[playerIdx] = SNAPBACK_GUARD_SEC;
+                stickGraceTimer[playerIdx] = 0.0;
             }
+            return;
+        }
+
+        double dirX = lx / mag;
+        double dirY = ly / mag;
+        double dot = dirX * stickStrongX[playerIdx] + dirY * stickStrongY[playerIdx];
+
+        // Catch single-frame snapback jumps that cross center between 60Hz polls
+        if (stickGraceTimer[playerIdx] > 0.0 && dot < -0.25) {
+            stickSnapbackGuard[playerIdx] = SNAPBACK_GUARD_SEC;
+            stickGraceTimer[playerIdx] = 0.0;
+        }
+
+        if (stickSnapbackGuard[playerIdx] > 0.0) {
+            if (dot < -0.25) {
+                stickOppositeHold[playerIdx] += dt;
+                if (mag < SNAPBACK_FORCE_MAG && stickOppositeHold[playerIdx] < SNAPBACK_HOLD_SEC) {
+                    return; // Suppress thumbstick spring-back recoil
+                }
+                stickSnapbackGuard[playerIdx] = 0.0;
+                stickOppositeHold[playerIdx] = 0.0;
+            } else {
+                stickSnapbackGuard[playerIdx] = 0.0;
+                stickOppositeHold[playerIdx] = 0.0;
+            }
+        }
+
+        if (mag >= SNAPBACK_STRONG_MAG) {
+            stickStrongX[playerIdx] = dirX;
+            stickStrongY[playerIdx] = dirY;
+            stickGraceTimer[playerIdx] = SNAPBACK_GRACE_SEC;
+        }
+
+        double scaled = Math.min(1.0, (mag - deadzone) / (0.95 - deadzone));
+        padMoveX[playerIdx] = dirX * scaled;
+        padMoveY[playerIdx] = dirY * scaled;
+        kbMoveX[playerIdx] = 0;
+        kbMoveY[playerIdx] = 0;
+        if (Math.abs(padMoveX[playerIdx]) > Math.abs(menuStickX)) {
+            menuStickX = padMoveX[playerIdx];
         }
     }
 

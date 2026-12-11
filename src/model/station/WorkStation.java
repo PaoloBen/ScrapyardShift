@@ -115,6 +115,9 @@ public class WorkStation implements Renderable {
     public boolean isFinished() {
         return storedItem != null && progress >= MAX_PROGRESS;
     }
+    public boolean isReadyToSwap() {
+        return isFinished() && !isBroken() && !wrongItemProcessing;
+    }
 
     public boolean placeItem(WasteItem item) {
         if (storedItem != null || isBroken()) return false;

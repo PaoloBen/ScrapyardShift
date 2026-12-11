@@ -100,6 +100,13 @@ public class GdxAssets {
     public final Texture menuBgTexture;
     public final Texture menuStageBgTexture;
     public final Texture shopBgTexture;
+    public final Texture shopCounterDeskTexture;
+    public final Texture shopDeskMugTexture;
+    public final Texture shopDeskClipboardTexture;
+    public final Texture speechTailFillTexture;
+    public final Texture speechTailBorderTexture;
+    public final TextureRegion[] speechTailFillFrames;
+    public final TextureRegion[] speechTailBorderFrames;
     public final Texture menuConsoleTexture;
     public final Texture iconPlayTexture;
     public final Texture iconSavesTexture;
@@ -145,6 +152,7 @@ public class GdxAssets {
     public TextureRegion[][] playerHairDetail = new TextureRegion[8][];
     public TextureRegion[][] playerHairBack   = new TextureRegion[8][];
     public TextureRegion[] playerPonytailHatFront, playerPonytailHatDetail;
+    public TextureRegion[] andrewHairFront, andrewHairDetail, andrewHairBack;
     public TextureRegion[] botChassis, botDetail, botEyes, botBeacon;
     public TextureRegion[] botTreadLeft, botTreadRight, botArmLeft, botArmRight;
     public TextureRegion[] driverBody, driverEyesOpen, driverEyesSleep, driverHat, driverHighlightMask;
@@ -323,6 +331,13 @@ public class GdxAssets {
         menuBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_bg.png", PixelArtGenerator::buildMenuBgSprite);
         menuStageBgTexture = PixelArtGenerator.loadOrCreate("ui/menu_stage_bg.png", PixelArtGenerator::buildMenuStageBgSprite);
         shopBgTexture = PixelArtGenerator.loadOrCreate("ui/shop_bg.png", this::createShopBgPixmap);
+        shopCounterDeskTexture = PixelArtGenerator.loadOrCreate("ui/shop_counter_desk.png", this::createShopDeskPixmap);
+        shopDeskMugTexture = PixelArtGenerator.loadOrCreate("ui/shop_desk_mug.png", this::createShopMugPixmap);
+        shopDeskClipboardTexture = PixelArtGenerator.loadOrCreate("ui/shop_desk_clipboard.png", this::createShopClipboardPixmap);
+        speechTailFillTexture = PixelArtGenerator.loadOrCreate("ui/speech_tail_pixel_fill.png", this::createSpeechTailFillPixmap);
+        speechTailBorderTexture = PixelArtGenerator.loadOrCreate("ui/speech_tail_pixel_border.png", this::createSpeechTailBorderPixmap);
+        speechTailFillFrames = sliceHorizontalStrip(speechTailFillTexture, 3);
+        speechTailBorderFrames = sliceHorizontalStrip(speechTailBorderTexture, 3);
         menuConsoleTexture = PixelArtGenerator.loadOrCreate("ui/menu_console.png", PixelArtGenerator::buildMenuConsoleSprite);
         iconPlayTexture = PixelArtGenerator.loadOrCreate("ui/icon_play.png", () -> PixelArtGenerator.buildMenuIconSprite(0));
         iconSavesTexture = PixelArtGenerator.loadOrCreate("ui/icon_saves.png", () -> PixelArtGenerator.buildMenuIconSprite(4));
@@ -470,6 +485,15 @@ public class GdxAssets {
         TextureRegion[] regions = new TextureRegion[count];
         for (int i = 0; i < count; i++) {
             regions[i] = new TextureRegion(strip, 0, i * fh, strip.getWidth(), fh);
+        }
+        return regions;
+    }
+
+    private TextureRegion[] sliceHorizontalStrip(Texture strip, int count) {
+        int fw = Math.max(1, strip.getWidth() / Math.max(1, count));
+        TextureRegion[] regions = new TextureRegion[count];
+        for (int i = 0; i < count; i++) {
+            regions[i] = new TextureRegion(strip, i * fw, 0, fw, strip.getHeight());
         }
         return regions;
     }
@@ -655,6 +679,185 @@ public class GdxAssets {
         pm.setColor(new Color(0.14f, 0.18f, 0.23f, 1f));
         for (int gx = 0; gx < 450; gx += 18) {
             pm.fillRectangle(gx, 244, 14, 15);
+        }
+        return pm;
+    }
+
+    private Pixmap createShopDeskPixmap() {
+        int w = 88, h = 34;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        Color outline  = new Color(0.08f, 0.05f, 0.04f, 1f);
+        Color topHi    = new Color(0.76f, 0.54f, 0.32f, 1f);
+        Color topMid   = new Color(0.60f, 0.39f, 0.21f, 1f);
+        Color topLip   = new Color(0.42f, 0.26f, 0.14f, 1f);
+        Color bodyFrm  = new Color(0.36f, 0.23f, 0.13f, 1f);
+        Color bodyIn   = new Color(0.25f, 0.16f, 0.09f, 1f);
+        Color bodySh   = new Color(0.18f, 0.11f, 0.06f, 1f);
+        Color steel    = new Color(0.28f, 0.34f, 0.42f, 1f);
+        Color steelHi  = new Color(0.46f, 0.54f, 0.64f, 1f);
+        Color steelDk  = new Color(0.14f, 0.18f, 0.24f, 1f);
+
+        // 1. Overhanging wooden tabletop (y = 0..6)
+        pm.setColor(outline);
+        pm.fillRectangle(0, 0, w, 7);
+        pm.setColor(topHi);
+        pm.fillRectangle(1, 1, w - 2, 1);
+        pm.setColor(topMid);
+        pm.fillRectangle(1, 2, w - 2, 3);
+        pm.setColor(topLip);
+        pm.fillRectangle(1, 5, w - 2, 1);
+        for (int gx = 10; gx < w - 10; gx += 16) {
+            pm.setColor(topHi);
+            pm.fillRectangle(gx, 2, 5, 1);
+            pm.setColor(topLip);
+            pm.fillRectangle(gx + 6, 4, 6, 1);
+        }
+
+        // 2. Main counter body & recessed vertical plank paneling (y = 7..33)
+        pm.setColor(outline);
+        pm.fillRectangle(2, 7, w - 4, h - 7);
+        pm.setColor(bodyFrm);
+        pm.fillRectangle(3, 7, w - 6, h - 9);
+        pm.setColor(bodySh);
+        pm.fillRectangle(3, 7, w - 6, 2); // Under-lip cast shadow
+        pm.setColor(bodyIn);
+        pm.fillRectangle(6, 10, w - 12, h - 15);
+        for (int px = 14; px < w - 8; px += 9) {
+            pm.setColor(bodySh);
+            pm.fillRectangle(px, 10, 1, h - 15);
+            pm.setColor(bodyFrm);
+            pm.fillRectangle(px + 1, 11, 1, h - 17);
+        }
+
+        // 3. Riveted industrial corner brackets & kickplate
+        pm.setColor(steelDk);
+        pm.fillRectangle(3, h - 4, w - 6, 3);
+        pm.setColor(steel);
+        pm.fillRectangle(3, h - 4, w - 6, 1);
+        int[][] corners = { {3, 8}, {w - 9, 8}, {3, h - 9}, {w - 9, h - 9} };
+        for (int[] c : corners) {
+            pm.setColor(steelDk);
+            pm.fillRectangle(c[0], c[1], 6, 5);
+            pm.setColor(steel);
+            pm.fillRectangle(c[0] + 1, c[1] + 1, 4, 3);
+            pm.setColor(steelHi);
+            pm.drawPixel(c[0] + 1, c[1] + 1);
+            pm.drawPixel(c[0] + 4, c[1] + 1);
+        }
+        return pm;
+    }
+
+    private Pixmap createShopMugPixmap() {
+        Pixmap pm = new Pixmap(12, 12, Pixmap.Format.RGBA8888);
+        Color outline = new Color(0.08f, 0.06f, 0.05f, 1f);
+        Color mugBase = new Color(0.92f, 0.72f, 0.22f, 1f);
+        Color mugHi   = new Color(1.0f, 0.90f, 0.52f, 1f);
+        Color mugSh   = new Color(0.68f, 0.46f, 0.12f, 1f);
+        Color coffee  = new Color(0.28f, 0.16f, 0.08f, 1f);
+        Color steam   = new Color(0.92f, 0.96f, 1.0f, 0.70f);
+
+        // Subtle steam wisps
+        pm.setColor(steam);
+        pm.drawPixel(3, 1);
+        pm.drawPixel(4, 0);
+        pm.drawPixel(6, 2);
+        pm.drawPixel(7, 1);
+
+        // Handle
+        pm.setColor(outline);
+        pm.fillRectangle(8, 5, 3, 5);
+        pm.setColor(mugSh);
+        pm.fillRectangle(8, 6, 2, 3);
+        pm.setColor(0f, 0f, 0f, 0f);
+        pm.setBlending(Pixmap.Blending.None);
+        pm.drawPixel(8, 7);
+        pm.setBlending(Pixmap.Blending.SourceOver);
+
+        // Mug body
+        pm.setColor(outline);
+        pm.fillRectangle(1, 3, 8, 9);
+        pm.setColor(mugBase);
+        pm.fillRectangle(2, 4, 6, 7);
+        pm.setColor(coffee);
+        pm.fillRectangle(2, 4, 6, 1);
+        pm.setColor(mugHi);
+        pm.fillRectangle(3, 5, 1, 5);
+        pm.setColor(mugSh);
+        pm.fillRectangle(6, 5, 2, 6);
+        pm.fillRectangle(2, 10, 6, 1);
+        return pm;
+    }
+
+    private Pixmap createShopClipboardPixmap() {
+        Pixmap pm = new Pixmap(16, 12, Pixmap.Format.RGBA8888);
+        Color outline = new Color(0.08f, 0.06f, 0.05f, 1f);
+        Color board   = new Color(0.54f, 0.34f, 0.17f, 1f);
+        Color boardSh = new Color(0.36f, 0.21f, 0.10f, 1f);
+        Color paper   = new Color(0.92f, 0.94f, 0.96f, 1f);
+        Color paperSh = new Color(0.76f, 0.80f, 0.86f, 1f);
+        Color ink     = new Color(0.24f, 0.36f, 0.52f, 1f);
+        Color clip    = new Color(0.76f, 0.82f, 0.88f, 1f);
+
+        // Flat angled clipboard resting on desk
+        pm.setColor(outline);
+        pm.fillRectangle(1, 4, 14, 8);
+        pm.setColor(board);
+        pm.fillRectangle(2, 5, 12, 6);
+        pm.setColor(boardSh);
+        pm.fillRectangle(2, 10, 12, 1);
+
+        // Paper sheet + checklist lines
+        pm.setColor(paper);
+        pm.fillRectangle(4, 6, 9, 4);
+        pm.setColor(paperSh);
+        pm.fillRectangle(4, 9, 9, 1);
+        pm.setColor(ink);
+        pm.fillRectangle(5, 7, 5, 1);
+        pm.fillRectangle(5, 8, 7, 1);
+
+        // Metal clip on left edge
+        pm.setColor(outline);
+        pm.fillRectangle(2, 6, 3, 4);
+        pm.setColor(clip);
+        pm.fillRectangle(3, 7, 1, 2);
+        return pm;
+    }
+
+    private Pixmap createSpeechTailFillPixmap() {
+        // 3 frames of 14x10: [0] Straight Up, [1] Angled Left-Up, [2] Angled Right-Up
+        Pixmap pm = new Pixmap(42, 10, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.WHITE);
+        int[] upL   = { 6, 5, 5, 4, 4, 3, 3, 2, 2, 1 };
+        int[] upR   = { 7, 8, 8, 9, 9, 10, 10, 11, 11, 12 };
+        int[] leftL = { 1, 1, 2, 2, 3, 3, 4, 4, 4, 4 };
+        int[] leftR = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+        for (int y = 1; y < 10; y++) {
+            int f0w = upR[y] - upL[y] - 1;
+            if (f0w > 0) pm.fillRectangle(upL[y] + 1, y, f0w, 1);
+            int f1w = leftR[y] - leftL[y] - 1;
+            if (f1w > 0) {
+                pm.fillRectangle(14 + leftL[y] + 1, y, f1w, 1);
+                pm.fillRectangle(28 + (13 - leftR[y]) + 1, y, f1w, 1);
+            }
+        }
+        return pm;
+    }
+
+    private Pixmap createSpeechTailBorderPixmap() {
+        // 3 frames of 14x10: [0] Straight Up, [1] Angled Left-Up, [2] Angled Right-Up
+        Pixmap pm = new Pixmap(42, 10, Pixmap.Format.RGBA8888);
+        pm.setColor(Color.WHITE);
+        int[] upL   = { 6, 5, 5, 4, 4, 3, 3, 2, 2, 1 };
+        int[] upR   = { 7, 8, 8, 9, 9, 10, 10, 11, 11, 12 };
+        int[] leftL = { 1, 1, 2, 2, 3, 3, 4, 4, 4, 4 };
+        int[] leftR = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+        for (int y = 0; y < 10; y++) {
+            pm.drawPixel(upL[y], y);
+            pm.drawPixel(upR[y], y);
+            pm.drawPixel(14 + leftL[y], y);
+            pm.drawPixel(14 + leftR[y], y);
+            pm.drawPixel(28 + (13 - leftR[y]), y);
+            pm.drawPixel(28 + (13 - leftL[y]), y);
         }
         return pm;
     }
@@ -910,6 +1113,15 @@ public class GdxAssets {
             }
             playerPonytailHatFront  = loadPlayerHeadgearVariantSheet("hair/hair_ponytail_hat.png",        "hair/hair_ponytail.png",        () -> PlayerSpriteGenerator.buildHairFront(3));
             playerPonytailHatDetail = loadPlayerHeadgearVariantSheet("hair/hair_ponytail_hat_detail.png", "hair/hair_ponytail_detail.png", () -> PlayerSpriteGenerator.buildHairDetail(3));
+        }
+
+        // Andrew NPC exclusive hair sheets (auto-seeded from spiky placeholder; replace hair_andrew*.png anytime)
+        andrewHairFront  = loadPlayerHeadgearVariantSheet("hair/hair_andrew.png",        "hair/hair_spiky.png",        () -> PlayerSpriteGenerator.buildHairFront(1));
+        andrewHairDetail = loadPlayerHeadgearVariantSheet("hair/hair_andrew_detail.png", "hair/hair_spiky_detail.png", () -> PlayerSpriteGenerator.buildHairDetail(1));
+        FileHandle andrewBackFile = Gdx.files.local("src/assets/player/parts/hair/hair_andrew_back.png");
+        if (!andrewBackFile.exists()) andrewBackFile = Gdx.files.local("assets/player/parts/hair/hair_andrew_back.png");
+        if (andrewBackFile.exists()) {
+            andrewHairBack = loadPlayerHeadgearSheet("hair/hair_andrew_back.png", () -> PlayerSpriteGenerator.buildHairBack(3));
         }
 
         // CleanerBot 3-row (Front / Side-Right / Back) editable sprites
@@ -1770,6 +1982,11 @@ public class GdxAssets {
         menuBgTexture.dispose();
         menuStageBgTexture.dispose();
         shopBgTexture.dispose();
+        shopCounterDeskTexture.dispose();
+        shopDeskMugTexture.dispose();
+        shopDeskClipboardTexture.dispose();
+        speechTailFillTexture.dispose();
+        speechTailBorderTexture.dispose();
         menuConsoleTexture.dispose();
         iconPlayTexture.dispose();
         iconSavesTexture.dispose();

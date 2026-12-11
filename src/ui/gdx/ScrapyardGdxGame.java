@@ -51,6 +51,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private OrthographicCamera camera;
     private Viewport viewport;
     private SpriteBatch batch;
+    private com.badlogic.gdx.graphics.glutils.ShaderProgram pipeCutoutShader;
     private GlyphLayout glyphLayout;
     private GdxAssets assets;
     private GameController controller;
@@ -294,6 +295,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private final float[] playerDashAnimTime = { 0f, 0f };
     private final float[] dashTrailEmitTimer = { 0f, 0f };
     private final boolean[] prevPlayerDashing = { false, false };
+    private final boolean[] prevDashReady = { true, true };
+    private final float[] dashReadyFlashTimer = { 0f, 0f };
     private final float[] prevWalkCos = { 1f, 1f };
     private final float[] playerMoveSpeedFactor = { 0f, 0f };
     private float prevBotX = -1f, prevBotY = -1f;
@@ -368,6 +371,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
+    private enum AndrewDemoAction {
+        NONE, WAVE, GRAB_ITEM, DROP_IN_BIN, LOAD_MACHINE, WAKE_FORKLIFT, WAKE_FORKLIFT_SHOUT, INSPECT_INCINERATOR, INSPECT_BELT
+    }
+
     private static class TutorialStep {
         final String topic;
         final String body;
@@ -380,10 +387,16 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         final Texture icon;
         final Color accent;
         final Runnable onComplete;
+        final AndrewDemoAction demoAction;
+        final WasteItem demoRealItem;
+        final String demoItemTag;
+        final BinType demoBinType;
+        final StationType demoStationType;
 
         TutorialStep(String topic, String body, float focusX, float focusY,
                      float boxW, float boxH, Texture icon, Color accent, Runnable onComplete) {
-            this(topic, body, focusX, focusY, boxW, boxH, false, 0f, 0f, 0f, 0f, 0f, 0f, icon, accent, onComplete);
+            this(topic, body, focusX, focusY, boxW, boxH, false, 0f, 0f, 0f, 0f, 0f, 0f,
+                    icon, accent, onComplete, AndrewDemoAction.NONE, null, null, null, null);
         }
 
         TutorialStep(String topic, String body, float focusX, float focusY,
@@ -394,7 +407,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                      Texture icon, Color accent, Runnable onComplete) {
             this(topic, body, focusX, focusY, boxW, boxH, true,
                     trailStartX, trailStartY, trailEndX, trailEndY, targetBoxW, targetBoxH,
-                    icon, accent, onComplete);
+                    icon, accent, onComplete, AndrewDemoAction.NONE, null, null, null, null);
         }
 
         private TutorialStep(String topic, String body, float focusX, float focusY,
@@ -402,7 +415,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                              float trailStartX, float trailStartY,
                              float trailEndX, float trailEndY,
                              float targetBoxW, float targetBoxH,
-                             Texture icon, Color accent, Runnable onComplete) {
+                             Texture icon, Color accent, Runnable onComplete,
+                             AndrewDemoAction demoAction, WasteItem demoRealItem,
+                             String demoItemTag, BinType demoBinType, StationType demoStationType) {
             this.topic = topic;
             this.body = body;
             this.focusX = focusX;
@@ -419,6 +434,18 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             this.icon = icon;
             this.accent = accent;
             this.onComplete = onComplete;
+            this.demoAction = (demoAction != null) ? demoAction : AndrewDemoAction.NONE;
+            this.demoRealItem = demoRealItem;
+            this.demoItemTag = demoItemTag;
+            this.demoBinType = demoBinType;
+            this.demoStationType = demoStationType;
+        }
+
+        TutorialStep withDemo(AndrewDemoAction action, WasteItem realItem, String itemTag,
+                              BinType binType, StationType stationType) {
+            return new TutorialStep(topic, body, focusX, focusY, boxW, boxH, hasTrail,
+                    trailStartX, trailStartY, trailEndX, trailEndY, targetBoxW, targetBoxH,
+                    icon, accent, onComplete, action, realItem, itemTag, binType, stationType);
         }
     }
 
@@ -439,8 +466,65 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private boolean shopGuideArrowActive = false;
     private float shopGuideRevealChars = 0f;
     private float shopGuideInputLock = 0f;
-    private static final String SHOP_GUIDE_TOPIC = "VISIT THE SHOP!";
-    private static final String SHOP_GUIDE_BODY = "Nice work! You've saved up some cash. Go check out the Shop to upgrade your speed, bins, or machines for future shifts.";
+    private float shopGuideAndrewX = -65f;
+    private float shopGuideAndrewWalk = 0f;
+    private Direction shopGuideAndrewFacing = Direction.RIGHT;
+    private static final String SHOP_GUIDE_TOPIC = "";
+    private static final String SHOP_GUIDE_BODY = "Nice work out there! You've got some solid credits saved up. Swing by my [#FFD93D]Shop[] to upgrade your boots, bins, or machines!";
+
+    // Andrew (Guide & Shopkeeper NPC) state
+    private final Player andrewNpc = new Player("Andrew");
+    private enum AndrewFloorState { HIDDEN, CALLING_OUT, JUMPING_IN, WALKING_IN, PRESENT, WALKING_OUT }
+    private AndrewFloorState andrewFloorState = AndrewFloorState.HIDDEN;
+    private float andrewX = -48f, andrewY = 230f;
+    private float andrewTargetX = 64f, andrewTargetY = 230f;
+    private float andrewWalkCycle = 0f;
+    private Direction andrewFacing = Direction.RIGHT;
+    private boolean andrewWaitingForProcessedSort = false;
+    private float andrewExitDelay = -1f;
+    private float andrewEntranceTimer = 0f;
+    private int andrewCallStage = 0;
+    private float andrewJumpStartX = -46f;
+    private float andrewJumpEndX = 58f;
+    private float andrewJumpHeight = 0f;
+    private boolean shownAndrewIntroThisShift = false;
+    private final List<TutorialStep> lastTutorialSequence = new ArrayList<>();
+    private String lastAndrewReminderText = "";
+    private Texture lastAndrewReminderIcon = null;
+    private Color lastAndrewReminderAccent = Color.GOLD;
+    private final java.util.Deque<float[]> andrewPath = new java.util.ArrayDeque<>();
+    private float andrewLookTargetX = -1f, andrewLookTargetY = -1f;
+    private boolean andrewStepActionDone = false;
+    private float andrewActionHopTimer = 0f;
+    private WasteItem andrewHeldRealItem = null;
+    private String andrewDemoItemTag = null;
+    private float forkliftJumpTimer = 0f;
+    private float forkliftWakePauseTimer = 0f;
+    private boolean forkliftWakeSnorePlayed = false;
+    private boolean forkliftForceAwakeVisual = false;
+    private Runnable forkliftWakePendingOnComplete = null;
+    private float prevForkliftTrackX = -999f, prevForkliftTrackY = -999f;
+    private boolean forkliftActuallyMoving = false;
+    private float forkliftWheelPhase = 0f;
+    private final com.badlogic.gdx.math.Matrix4 forkliftJumpMatrix = new com.badlogic.gdx.math.Matrix4();
+    private WasteItem playerPracticeItem = null;
+    private BinType playerPracticeBin = null;
+    private StationType playerPracticeStation = null;
+    private boolean playerPracticeWaitingSpawn = false;
+    private float playerPracticeWaitTimer = 0f;
+
+    private String shopBubbleText = "";
+    private Color shopBubbleAccent = Color.GOLD;
+    private float shopBubbleReveal = 0f;
+    private float shopAndrewJumpTimer = 0f;
+    private int shopTipCycle = 0;
+
+    private final Rectangle btnShopBoots   = new Rectangle(282, 104, 534, 70);
+    private final Rectangle btnShopStation = new Rectangle(282, 182, 534, 70);
+    private final Rectangle btnShopHoppers = new Rectangle(282, 260, 534, 70);
+    private final Rectangle btnShopBot     = new Rectangle(282, 338, 534, 72);
+    private final Rectangle btnShopBack    = new Rectangle(410, 424, 280, 44);
+    private final Rectangle rectShopAndrew = new Rectangle(90, 224, 174, 168);
 
     private boolean doorTransitionActive = false;
     private float doorProgress = 0f;
@@ -605,12 +689,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         camera.update();
 
         batch = new SpriteBatch();
+        pipeCutoutShader = createPipeCutoutShader();
         glyphLayout = new GlyphLayout();
         assets = new GdxAssets();
         controls = new ControlConfig();
         bgmVolume = controls.getBgmVolume() < 0.01f ? 0f : controls.getBgmVolume();
         sfxVolume = controls.getSfxVolume() < 0.01f ? 0f : controls.getSfxVolume();
         initVisualKeyboard();
+        andrewNpc.getCosmetics().applyGuideAndrew();
         controller = new GameController("Operator Paul");
         controller.setInLockerRoom(false);
         controller.applyStageLayout();
@@ -631,7 +717,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 }
                 mouseX = nx;
                 mouseY = ny;
-                if (screenState == ScreenState.PLAYING && isEffectiveMouseAim() && !isGameplayPausedByTransition()) {
+                if (screenState == ScreenState.PLAYING && isEffectiveMouseAim()
+                        && !isGameplayPausedByTransition() && !isWaitingForInitialTutorialItem()) {
                     controller.getPlayer().aimAt(mouseX, mouseY);
                 }
                 return true;
@@ -661,7 +748,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     updateDebriefScrollFromDrag(mouseY);
                 } else if (screenState == ScreenState.OPTIONS && activeVolumeSlider != 0) {
                     updateVolumeSliders(mouseX, mouseY, true);
-                } else if (screenState == ScreenState.PLAYING && isEffectiveMouseAim() && !isGameplayPausedByTransition()) {
+                } else if (screenState == ScreenState.PLAYING && isEffectiveMouseAim()
+                        && !isGameplayPausedByTransition() && !isWaitingForInitialTutorialItem()) {
                     controller.getPlayer().aimAt(mouseX, mouseY);
                 }
                 return true;
@@ -1149,6 +1237,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         countdownStage = 0;
         goBannerTimer = 0f;
         countdownShake = 0f;
+        controller.clearScreenShake();
         countdownFlashAlpha = 0f;
         countdownParticles.clear();
         uiNavActive = false;
@@ -1498,6 +1587,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         hudTickets.clear();
         prevPlayerX[0] = prevPlayerX[1] = -1f;
         prevPlayerDashing[0] = prevPlayerDashing[1] = false;
+        prevDashReady[0] = prevDashReady[1] = true;
+        dashReadyFlashTimer[0] = dashReadyFlashTimer[1] = 0f;
         prevWalkCos[0] = prevWalkCos[1] = 1f;
         prevBotX = prevBotY = -1f;
         botWalkCycle = 0f;
@@ -1532,7 +1623,8 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private boolean isGameplayPausedByTransition() {
         return victoryCelebrationActive || doorTransitionActive || cloudTransitionActive
-                || countdownTimer > 0f || activeTutorialStep != null || tutorialZoomProgress > 0.02f;
+                || countdownTimer > 0f || activeTutorialStep != null || forkliftWakePauseTimer > 0f
+                || tutorialZoomProgress > 0.02f;
     }
 
     private void updateVolumeSliders(float mx, float my, boolean allowSfxPreview) {
@@ -2188,20 +2280,55 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             UpgradeShop shop = controller.getShop();
             CleanerBot bot = controller.getCleanerBot();
 
-            // Row 1: Boots, Row 2: Station Overclock, Row 3: Bay Hoppers, Row 4 (Bottom): Assistant CleanerBot ($50k)!
-            if (new Rectangle(85, 128, 730, 62).contains(mx, my)) {
-                if (shop.buyBootsUpgrade(p)) playSfx(assets.sfxSuccess, 1.0f);
-                else playSfx(assets.sfxError, 1.0f);
-            } else if (new Rectangle(85, 198, 730, 62).contains(mx, my)) {
-                if (shop.buyStationUpgrade(p)) playSfx(assets.sfxSuccess, 1.0f);
-                else playSfx(assets.sfxError, 1.0f);
-            } else if (new Rectangle(85, 268, 730, 62).contains(mx, my)) {
-                if (shop.buyHopperUpgrade(p, controller.getBays())) playSfx(assets.sfxSuccess, 1.0f);
-                else playSfx(assets.sfxError, 1.0f);
-            } else if (new Rectangle(85, 338, 730, 66).contains(mx, my)) {
-                if (shop.buyBotUpgrade(p, bot)) playSfx(assets.sfxSuccess, 1.15f);
-                else playSfx(assets.sfxError, 1.0f);
-            } else if (new Rectangle(310, 422, 280, 44).contains(mx, my)) {
+            if (rectShopAndrew.contains(mx, my)) {
+                playSfx(assets.sfxClick, 1.15f);
+                triggerAndrewShopBanter();
+                return;
+            } else if (btnShopBoots.contains(mx, my)) {
+                if (shop.getPurchasedBootsLevel() >= 10) {
+                    playSfx(assets.sfxClick, 0.9f);
+                    triggerAndrewShopAlreadyMaxed("Speed Boots");
+                } else if (shop.buyBootsUpgrade(p)) {
+                    playSfx(assets.sfxSuccess, 1.0f);
+                    triggerAndrewShopBought(0, shop.getPurchasedBootsLevel());
+                } else {
+                    playSfx(assets.sfxError, 1.0f);
+                    triggerAndrewShopCantAfford();
+                }
+            } else if (btnShopStation.contains(mx, my)) {
+                if (shop.getPurchasedStationLevel() >= 10) {
+                    playSfx(assets.sfxClick, 0.9f);
+                    triggerAndrewShopAlreadyMaxed("Station Overclock");
+                } else if (shop.buyStationUpgrade(p)) {
+                    playSfx(assets.sfxSuccess, 1.0f);
+                    triggerAndrewShopBought(1, shop.getPurchasedStationLevel());
+                } else {
+                    playSfx(assets.sfxError, 1.0f);
+                    triggerAndrewShopCantAfford();
+                }
+            } else if (btnShopHoppers.contains(mx, my)) {
+                if (shop.getPurchasedHopperLevel() >= 10) {
+                    playSfx(assets.sfxClick, 0.9f);
+                    triggerAndrewShopAlreadyMaxed("Bin Hoppers");
+                } else if (shop.buyHopperUpgrade(p, controller.getBays())) {
+                    playSfx(assets.sfxSuccess, 1.0f);
+                    triggerAndrewShopBought(2, shop.getPurchasedHopperLevel());
+                } else {
+                    playSfx(assets.sfxError, 1.0f);
+                    triggerAndrewShopCantAfford();
+                }
+            } else if (btnShopBot.contains(mx, my)) {
+                if (shop.getPurchasedBotLevel() >= 10) {
+                    playSfx(assets.sfxClick, 0.9f);
+                    triggerAndrewShopAlreadyMaxed("CleanerBot");
+                } else if (shop.buyBotUpgrade(p, bot)) {
+                    playSfx(assets.sfxSuccess, 1.15f);
+                    triggerAndrewShopBought(3, shop.getPurchasedBotLevel());
+                } else {
+                    playSfx(assets.sfxError, 1.0f);
+                    triggerAndrewShopCantAfford();
+                }
+            } else if (btnShopBack.contains(mx, my)) {
                 returnToPreviousScreen();
             }
             SaveManager.save(controller);
@@ -2696,6 +2823,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 launchMachineMinigame(brokenWs);
                 return;
             }
+            if (isNearAndrew(p, 76f) && canReplayTutorialWithAndrew()) {
+                replayCurrentTutorial();
+                return;
+            }
         }
 
         boolean wasHolding = p.getHeldItem() != null;
@@ -2717,7 +2848,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         camera.position.set(V_WIDTH / 2f, V_HEIGHT / 2f, 0);
         float shakeMag = doorShake;
         if (screenState == ScreenState.PLAYING) {
-            shakeMag = Math.max(shakeMag, Math.max(controller.getScreenShake() > 0 ? 8f : 0f, countdownShake));
+            float gameplayShake = (!isGameplayPausedByTransition()
+                    && !controller.isGameOver() && !controller.isGameWon()
+                    && controller.getScreenShake() > 0) ? 8f : 0f;
+            shakeMag = Math.max(shakeMag, Math.max(gameplayShake, countdownShake));
         }
         if (shakeMag > 0.1f) {
             camera.position.x += (float) ((Math.random() - 0.5) * shakeMag);
@@ -2990,6 +3124,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             if (gameplayActive) {
                 if (curValid > oldValid) {
                     playSfx(assets.sfxBinCorrect, 1.0f);
+                    if (andrewWaitingForProcessedSort && (curValid - oldValid) >= 4) {
+                        andrewWaitingForProcessedSort = false;
+                        andrewExitDelay = 1.05f;
+                        controller.getPopups().add(new FloatingText("Andrew: Nailed it! See ya at the Shop!",
+                                Math.max(24f, andrewX - 10f), Math.max(76f, andrewY - 40f), java.awt.Color.YELLOW));
+                    }
                 } else if (curWrong > oldWrong) {
                     playSfx(assets.sfxBinWrong, 1.0f);
                 }
@@ -3030,6 +3170,13 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (screenState != lastRenderedState) {
             uiAnimProgress = 0f;
+            if (screenState != ScreenState.PLAYING) {
+                controller.clearScreenShake();
+                countdownShake = 0f;
+            }
+            if (screenState == ScreenState.SHOP) {
+                initAndrewShopGreeting();
+            }
             optionsGearAngle = 0f;
             optionsGearVel = 0f;
             optionsGearSpinTimer = 0f;
@@ -3373,10 +3520,30 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (saveSlotStatusTimer > 0f) {
             saveSlotStatusTimer = Math.max(0f, saveSlotStatusTimer - Math.min(0.05f, Gdx.graphics.getDeltaTime()));
         }
-        if (screenState == ScreenState.SHIFT_COMPLETE && shopGuideDialogueOpen) {
+        if (screenState == ScreenState.SHOP) {
+            float dtShop = Math.min(0.05f, Gdx.graphics.getDeltaTime());
+            shopBubbleReveal = Math.min(shopBubbleText.length(), shopBubbleReveal + dtShop * 64f);
+            if (shopAndrewJumpTimer > 0f) shopAndrewJumpTimer = Math.max(0f, shopAndrewJumpTimer - dtShop);
+        }
+        if (screenState == ScreenState.SHIFT_COMPLETE) {
             float dtGuide = Math.min(0.05f, Gdx.graphics.getDeltaTime());
-            shopGuideRevealChars = Math.min(SHOP_GUIDE_BODY.length(), shopGuideRevealChars + dtGuide * 62f);
-            if (shopGuideInputLock > 0f) shopGuideInputLock = Math.max(0f, shopGuideInputLock - dtGuide);
+            if (shopGuideDialogueOpen) {
+                int shopBodyLen = countVisibleMarkupChars(SHOP_GUIDE_BODY);
+                shopGuideRevealChars = Math.min(shopBodyLen, shopGuideRevealChars + dtGuide * 62f);
+                if (shopGuideInputLock > 0f) shopGuideInputLock = Math.max(0f, shopGuideInputLock - dtGuide);
+                if (shopGuideAndrewX < 64f) {
+                    shopGuideAndrewX = Math.min(64f, shopGuideAndrewX + 260f * dtGuide);
+                    shopGuideAndrewWalk += dtGuide * 10.5f;
+                    shopGuideAndrewFacing = Direction.RIGHT;
+                } else {
+                    shopGuideAndrewWalk = 0f;
+                    shopGuideAndrewFacing = Direction.DOWN;
+                }
+            } else if (shopGuideAndrewX > -65f) {
+                shopGuideAndrewX = Math.max(-65f, shopGuideAndrewX - 280f * dtGuide);
+                shopGuideAndrewWalk += dtGuide * 10.5f;
+                shopGuideAndrewFacing = Direction.LEFT;
+            }
         }
         if (screenState == ScreenState.MAIN_MENU) {
             float dtMenu = Math.min(0.05f, Gdx.graphics.getDeltaTime());
@@ -3841,7 +4008,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (countdownShake > 0f) countdownShake = Math.max(0f, countdownShake - dtStage * 34f);
         if (countdownFlashAlpha > 0f) countdownFlashAlpha = Math.max(0f, countdownFlashAlpha - dtStage * 3.8f);
         if (goBannerTimer > 0f) goBannerTimer = Math.max(0f, goBannerTimer - dtStage);
+        if (forkliftJumpTimer > 0f) forkliftJumpTimer = Math.max(0f, forkliftJumpTimer - dtStage);
+        updatePlayerPracticeArrow(dtStage);
+        updateAndrewOnFloor(dtStage);
         if (updateTutorialState(dtStage)) {
+            forkliftActuallyMoving = false;
             return;
         }
 
@@ -4009,6 +4180,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     goBannerTimer = 0.92f;
                     triggerCountdownBeat(0);
                     syncBackgroundMusic(); // Start stage BGM the exact instant GO! explodes
+                    maybeSummonAndrewForStageStart();
                 }
             }
             if (countdownTimer > 0f) return; // Player unlocks the instant GO! explodes
@@ -4067,23 +4239,45 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         p1.setKeyboardAimMode(!effMouseAim);
 
         controller.updateTick(p1Dx, p1Dy, p2Dx, p2Dy);
+
+        float curFkX = controller.getForkliftX();
+        float curFkY = controller.getForkliftY();
+        if (prevForkliftTrackX > -900f) {
+            double fkDist = Math.hypot(curFkX - prevForkliftTrackX, curFkY - prevForkliftTrackY);
+            forkliftActuallyMoving = controller.isForkliftBusy() && fkDist > 0.15;
+            if (forkliftActuallyMoving) {
+                forkliftWheelPhase += dtStage * 13.5f;
+            }
+        } else {
+            forkliftActuallyMoving = false;
+        }
+        prevForkliftTrackX = curFkX;
+        prevForkliftTrackY = curFkY;
+
         checkTutorialTriggers();
 
         if (!controller.isGameOver() && !controller.isGameWon() && !controller.isShiftVictoryPending()) {
             beltScrollPx += (float) (controller.getCurrentLevel().getBeltSpeed() * 0.42 * controller.getStageSpeedMultiplier());
         }
 
-        // Aim P1 (Right Analog Stick overrides mouse; mouse auto-disables in Co-Op or on controller takeover)
-        if (controls.hasPadAim(0)) {
-            p1.aimAt(p1.getX() + controls.getPadAimX(0) * 100.0, p1.getY() + controls.getPadAimY(0) * 100.0);
-        } else if (effMouseAim && mouseX >= 0 && mouseY >= 0) {
-            p1.aimAt(mouseX, mouseY);
-        }
+        // Lock player facing onto Andrew during entrances & tutorials (disables mouse/stick aim drift)
+        if (activeTutorialStep != null || forkliftWakePauseTimer > 0f || waitInitialTut) {
+            if (andrewFloorState != AndrewFloorState.HIDDEN) {
+                facePlayersTowardAndrew();
+            }
+        } else {
+            // Aim P1 (Right Analog Stick overrides mouse; mouse auto-disables in Co-Op or on controller takeover)
+            if (controls.hasPadAim(0)) {
+                p1.aimAt(p1.getX() + controls.getPadAimX(0) * 100.0, p1.getY() + controls.getPadAimY(0) * 100.0);
+            } else if (effMouseAim && mouseX >= 0 && mouseY >= 0) {
+                p1.aimAt(mouseX, mouseY);
+            }
 
-        // Aim P2 (Right Analog Stick or automatic movement-direction aiming)
-        if (controller.isCoopMode() && controls.hasPadAim(1)) {
-            Player p2 = controller.getPlayer2();
-            p2.aimAt(p2.getX() + controls.getPadAimX(1) * 100.0, p2.getY() + controls.getPadAimY(1) * 100.0);
+            // Aim P2 (Right Analog Stick or automatic movement-direction aiming)
+            if (controller.isCoopMode() && controls.hasPadAim(1)) {
+                Player p2 = controller.getPlayer2();
+                p2.aimAt(p2.getX() + controls.getPadAimX(1) * 100.0, p2.getY() + controls.getPadAimY(1) * 100.0);
+            }
         }
 
         if (controller.isShiftVictoryPending() && !victoryCelebrationActive) {
@@ -6040,7 +6234,110 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
-    // Icon-Based Upgrade Shop with Separate Balance Indicator & CleanerBot Model at the Bottom!
+    private boolean areAllShopUpgradesMaxed() {
+        UpgradeShop s = controller.getShop();
+        return s.getPurchasedBootsLevel() >= 10
+                && s.getPurchasedStationLevel() >= 10
+                && s.getPurchasedHopperLevel() >= 10
+                && s.getPurchasedBotLevel() >= 10;
+    }
+
+    private void setAndrewShopSpeech(String msg, Color accent, boolean cheerHop) {
+        shopBubbleText = msg;
+        shopBubbleAccent = accent;
+        shopBubbleReveal = 0f;
+        if (cheerHop) shopAndrewJumpTimer = 0.42f;
+    }
+
+    private void initAndrewShopGreeting() {
+        if (areAllShopUpgradesMaxed()) {
+            setAndrewShopSpeech(
+                    "Whoa, every single upgrade is maxed! Honestly, there's nothing left I can do for you. Go crush those shifts!",
+                    Color.GOLD, true);
+            return;
+        }
+        int credits = controller.getPlayer().getCredits();
+        if (credits < 450) {
+            setAndrewShopSpeech(
+                    "Hey! Just browsing? Haul a few 4x processed bins and I'll hook you up with fresh gear!",
+                    Color.CYAN, false);
+        } else {
+            String[] greetings = {
+                    "Hey! Welcome to the workshop! Pick any upgrade you need for the next shift.",
+                    "Good to see ya! Fresh parts just came off the dock. Ready to tune up your floor?",
+                    "Back from the floor? Let's get those boots, bins, and machines humming!"
+            };
+            setAndrewShopSpeech(greetings[(int) (Math.random() * greetings.length)], Color.GOLD, false);
+        }
+    }
+
+    private void triggerAndrewShopBought(int upgradeIdx, int newLevel) {
+        if (areAllShopUpgradesMaxed()) {
+            setAndrewShopSpeech(
+                    "EVERYTHING IS MAXED! There's nothing else I can do for you. You've got the sharpest MRF on the islands!",
+                    Color.GOLD, true);
+            return;
+        }
+        if (newLevel >= 10) {
+            setAndrewShopSpeech(
+                    "LV.10 MAXED OUT! Peak engineering right there. I couldn't tune that any higher if I tried!",
+                    Color.GOLD, true);
+            return;
+        }
+        String msg = switch (upgradeIdx) {
+            case 0 -> "Nice pick! Those pneumatic boots will have you zipping past the belt in no time.";
+            case 1 -> "Solid upgrade! Faster cycles and tougher plating. Just try not to feed it wrong scrap!";
+            case 2 -> "Smart move! Bigger bin hoppers mean way less panic before waking the forklift driver.";
+            default -> switch (newLevel) {
+                case 1 -> "You actually sprang for CleanerBot! Treat the little guy right and check his HUD on the floor!";
+                case 4 -> "CleanerBot Lv.4! He can operate machines now. That's gonna save you a ton of running.";
+                case 7 -> "CleanerBot Lv.7! He'll even wake the forklift driver for you now. Living the dream!";
+                default -> "Tuned up your CleanerBot! He's rolling sharper than ever.";
+            };
+        };
+        setAndrewShopSpeech(msg, new Color(0.28f, 0.96f, 0.56f, 1f), true);
+    }
+
+    private void triggerAndrewShopCantAfford() {
+        String[] roasts = {
+                "Oof, a little short on credits there! Process some scrap for that 4x haul bonus first.",
+                "Nice try, pal! My workshop runs on credits, not good vibes. Go haul a few more bins.",
+                "Wallet's looking a bit light for that one! Clear a shift and come right back.",
+                "I'd spot you if I could, but parts aren't cheap! Run another shift and we'll talk."
+        };
+        setAndrewShopSpeech(roasts[(int) (Math.random() * roasts.length)], Color.ORANGE, false);
+    }
+
+    private void triggerAndrewShopAlreadyMaxed(String itemName) {
+        if (areAllShopUpgradesMaxed()) {
+            setAndrewShopSpeech(
+                    "Everything's already at Lv.10! There's really nothing more I can do for you here. Go win it all!",
+                    Color.GOLD, false);
+        } else {
+            setAndrewShopSpeech(
+                    "Your " + itemName + " is already maxed at Lv.10! Put those credits toward your other gear.",
+                    Color.CYAN, false);
+        }
+    }
+
+    private void triggerAndrewShopBanter() {
+        if (areAllShopUpgradesMaxed()) {
+            setAndrewShopSpeech(
+                    "All 40 upgrade levels done! Nothing left for me to tweak. Just cheering you on from here!",
+                    Color.GOLD, true);
+            return;
+        }
+        String[] tips = {
+                "Tip: Throw a raw item straight into a finished machine to swap them out in one move!",
+                "Tip: Processed scrap counts for 4x haul! Wash, dismantle, or neutralize whenever you can.",
+                "Tip: Hold Action past a split second to launch scrap right over the conveyor belt!",
+                "Need a hand? Once CleanerBot hits Lv.4 he runs machines, and at Lv.7 he wakes the forklift!"
+        };
+        setAndrewShopSpeech(tips[shopTipCycle % tips.length], Color.CYAN, true);
+        shopTipCycle++;
+    }
+
+    // Icon-Based Upgrade Shop with Andrew's Counter Booth & Reactive Speech Bubbles
     private void renderShop() {
         // 1. Dedicated Workshop Backdrop + Stocked Clean/Processed Items + Animated Spotlights
         drawSpriteTopDown(assets.shopBgTexture, 0f, 0f, V_WIDTH, V_HEIGHT, Color.WHITE, false);
@@ -6055,7 +6352,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
         batch.setBlendFunction(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
 
-        // Subtle drifting workshop dust motes in the left/right lamp beams
         for (int i = 0; i < 8; i++) {
             boolean rightSide = (i % 2 == 1);
             float phase = (menuAnimTick * 0.025f + i * 0.17f) % 1.0f;
@@ -6065,7 +6361,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawBox(mx, my, 3f, 3f, new Color(1f, 0.92f, 0.68f, alpha), Color.CLEAR);
         }
 
-        // Soft GBA checker + radial vignette framing the Shop console
         float tilePx = 4f;
         batch.setColor(0.01f, 0.02f, 0.05f, 0.14f);
         batch.draw(assets.ditherCheckerTexture, 0f, 0f, V_WIDTH, V_HEIGHT,
@@ -6075,45 +6370,95 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         batch.setColor(Color.WHITE);
 
         beginUiPopTransform(uiAnimProgress);
-        drawArcadePanel(68, 34, 764, 448, new Color(0.08f, 0.13f, 0.21f, 0.95f), new Color(1.0f, 0.82f, 0.22f, 1f));
+        drawArcadePanel(68, 28, 764, 464, new Color(0.08f, 0.13f, 0.21f, 0.95f), new Color(1.0f, 0.82f, 0.22f, 1f));
 
         Player p = controller.getPlayer();
         UpgradeShop shop = controller.getShop();
         CleanerBot bot = controller.getCleanerBot();
 
-        drawCurrencyBadge(85, 46, p.getCredits());
-        drawCenteredText(assets.fontLarge, "SHOP", 470, 62, Color.GOLD);
-        drawCenteredText(assets.fontSmall, "Upgrades go up to Lv.10 and activate after your current facility shift ends!", 470, 96, Color.CYAN);
+        drawCurrencyBadge(84, 40, p.getCredits());
+        drawCenteredText(assets.fontLarge, "ANDREW'S WORKSHOP", 536, 54, Color.GOLD);
+        drawCenteredText(assets.fontSmall, "Upgrades go up to Lv.10 and activate after your current shift ends!", 536, 82, Color.CYAN);
 
-        // Row 1: Pneumatic Speed Boots (with Boot Icon)
+        drawAndrewShopCounter(shop);
+
         String bootsCost = shop.getPurchasedBootsLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getBootsCost());
-        drawShopUpgradeRow(new Rectangle(85, 128, 730, 62),
+        drawShopUpgradeRow(btnShopBoots,
                 formatUpgradeTitle("Pneumatic Speed Boots", shop.getBootsLevel(), shop.getPurchasedBootsLevel()),
                 "+12% Walk & Dash Speed per level", bootsCost, new Color(0.16f, 0.65f, 0.45f, 1f), 1);
 
-        // Row 2: Turbo Station Overclock (with Machine Icon)
         String stCost = shop.getPurchasedStationLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getStationCost());
-        drawShopUpgradeRow(new Rectangle(85, 198, 730, 62),
+        drawShopUpgradeRow(btnShopStation,
                 formatUpgradeTitle("Turbo Station Overclock", shop.getStationLevel(), shop.getPurchasedStationLevel()),
-                "+8% Speed & +25 Max HP durability per level (Max 350 HP at Lv.10)", stCost, new Color(0.88f, 0.48f, 0.14f, 1f), 2);
+                "+8% Speed & +25 Max HP per level (350 HP at Lv.10)", stCost, new Color(0.88f, 0.48f, 0.14f, 1f), 2);
 
-        // Row 3: Expanded Bay Hoppers (with Bin Icon)
         String hopCost = shop.getPurchasedHopperLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getHopperCost());
-        drawShopUpgradeRow(new Rectangle(85, 268, 730, 62),
+        drawShopUpgradeRow(btnShopHoppers,
                 formatUpgradeTitle("Expanded Bin Hoppers", shop.getHopperLevel(), shop.getPurchasedHopperLevel()),
                 "+2 Max Capacity for all 4 sorting bins per level", hopCost, new Color(0.52f, 0.28f, 0.72f, 1f), 3);
 
-        // Row 4 (Bottom): Assistant CleanerBot ($50,000 Unlock, uses live Robot Model as Icon!)
         String botCost = shop.getPurchasedBotLevel() >= 10 ? "MAXED" : "$" + formatMoney(shop.getBotCost());
         String botTitle = shop.getPurchasedBotLevel() == 0
-                ? "UNLOCK CLEANERBOT  (Lv.0 -> Lv.1/10)"
+                ? "UNLOCK CLEANERBOT (Lv.0 -> 1)"
                 : formatUpgradeTitle("Upgrade CleanerBot", bot.getLevel(), shop.getPurchasedBotLevel());
-        drawShopUpgradeRow(new Rectangle(85, 338, 730, 66),
-                botTitle, "Lv.1-3: Sort Ready Trash | Lv.4+: Use Machines | Lv.7+: Wake Forklift",
+        drawShopUpgradeRow(btnShopBot,
+                botTitle, "Lv.1-3: Bins | Lv.4+: Machines | Lv.7+: Forklift",
                 botCost, new Color(0.15f, 0.52f, 0.78f, 1f), 4);
 
-        drawArcadeButton(new Rectangle(310, 422, 280, 44), "BACK", new Color(0.24f, 0.36f, 0.50f, 1f));
+        drawArcadeButton(btnShopBack, "BACK", new Color(0.24f, 0.36f, 0.50f, 1f));
         endUiPopTransform();
+    }
+
+    private void drawAndrewShopCounter(UpgradeShop shop) {
+        drawArcadePanel(84, 104, 186, 364, new Color(0.10f, 0.14f, 0.20f, 0.98f), new Color(0.36f, 0.52f, 0.68f, 1f));
+
+        // 1. Workshop Alcove & Live Andrew Behind the Counter (drawn first so speech tail overlaps cleanly)
+        drawBox(94f, 240f, 166f, 118f, new Color(0.07f, 0.10f, 0.15f, 1f), new Color(0.22f, 0.30f, 0.40f, 1f));
+        for (float py = 252f; py < 334f; py += 16f) {
+            drawBox(100f, py, 154f, 2f, new Color(0.13f, 0.18f, 0.25f, 0.85f), Color.CLEAR);
+        }
+
+        int shown = Math.max(0, Math.min(shopBubbleText.length(), (int) shopBubbleReveal));
+        float hopH = (shopAndrewJumpTimer > 0f)
+                ? (float) Math.abs(Math.sin((shopAndrewJumpTimer / 0.42f) * Math.PI * 2.0)) * 10f
+                : 0f;
+        float talkBob = (shown < shopBubbleText.length()) ? (float) Math.abs(Math.sin(menuAnimTick * 1.6f)) * 2.2f : 0f;
+        drawPlayerAvatar(andrewNpc, 177f, 344f, 1.92f, 0f, Direction.DOWN, hopH + talkBob, false, 0f);
+
+        // 2. Reactive Speech Bubble + Crisp Pixel Speech Tail Pointing to Andrew
+        float bubX = 92f, bubY = 112f, bubW = 170f, bubH = 120f;
+        Color bubBg = new Color(0.05f, 0.08f, 0.13f, 0.98f);
+        drawArcadePanel(bubX, bubY, bubW, bubH, bubBg, shopBubbleAccent);
+        drawPixelSpeechTail(177f, bubY + bubH, 0, true, bubBg, shopBubbleAccent);
+
+        String visibleMsg = shopBubbleText.substring(0, shown);
+        float textPadX = 11f;
+        float textMaxW = bubW - textPadX * 2f;
+        assets.fontSmall.getData().setScale(0.86f);
+        glyphLayout.setText(assets.fontSmall, shopBubbleText, Color.WHITE, textMaxW, com.badlogic.gdx.utils.Align.left, true);
+        float textTopOffset = Math.max(10f, (bubH - glyphLayout.height) * 0.5f);
+        assets.fontSmall.setColor(0.95f, 0.97f, 1f, 1f);
+        assets.fontSmall.draw(batch, visibleMsg, bubX + textPadX, V_HEIGHT - (bubY + textTopOffset),
+                textMaxW, com.badlogic.gdx.utils.Align.left, true);
+        assets.fontSmall.getData().setScale(1.0f);
+
+        // 3. Sprite-Based Counter Desk & Desk Props (editable PNGs in src/assets/ui/)
+        drawSpriteTopDown(assets.shopCounterDeskTexture, 89f, 342f, 176f, 68f, Color.WHITE, false);
+        drawSpriteTopDown(assets.shopDeskMugTexture, 97f, 323f, 24f, 24f, Color.WHITE, false);
+        drawSpriteTopDown(assets.shopDeskClipboardTexture, 224f, 325f, 32f, 24f, Color.WHITE, false);
+
+        // Bolted Nameplate on Desk Front
+        drawHudPanel(122f, 368f, 110f, 26f, new Color(0.08f, 0.12f, 0.18f, 0.98f), Color.GOLD);
+        drawCenteredText(assets.fontSmall, "ANDREW", 177f, 381f, Color.GOLD);
+
+        // 4. Total Workshop Progress Footer
+        int totalLv = shop.getPurchasedBootsLevel() + shop.getPurchasedStationLevel()
+                + shop.getPurchasedHopperLevel() + shop.getPurchasedBotLevel();
+        boolean allMax = (totalLv >= 40);
+        drawBox(92f, 416f, 170f, 44f, new Color(0.06f, 0.09f, 0.14f, 0.96f), allMax ? Color.GOLD : new Color(0.26f, 0.38f, 0.50f, 1f));
+        drawCenteredText(assets.fontSmall, allMax ? "ALL GEAR MAXED!" : ("UPGRADES: " + totalLv + "/40"),
+                177f, 429f, allMax ? Color.GOLD : Color.CYAN);
+        drawSpriteProgressBar(102f, 441f, 150f, 11f, totalLv / 40f, allMax ? Color.GOLD : new Color(0.18f, 0.84f, 0.54f, 1f));
     }
 
     private void drawShopShelfItems() {
@@ -6160,29 +6505,43 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         activeUiButtons.add(row);
         boolean hovered = isHovered(row);
         Color fill = hovered ? new Color(Math.min(1f, rowColor.r + 0.10f), Math.min(1f, rowColor.g + 0.10f), Math.min(1f, rowColor.b + 0.10f), 1f) : rowColor;
-        drawArcadePanel(row.x, row.y, row.width, row.height, fill, hovered ? Color.YELLOW : Color.WHITE);
+        drawArcadePanel(row.x, row.y, row.width, row.height, fill, hovered ? getShinyGoldBorder() : Color.WHITE);
 
-        // Left Icon Frame (54x50)
-        float ix = row.x + 8;
-        float iy = row.y + (row.height - 50) / 2f;
-        drawArcadePanel(ix, iy, 54, 50, new Color(0.10f, 0.14f, 0.18f, 1f), Color.GOLD);
+        float ix = row.x + 8f;
+        float iy = row.y + (row.height - 50f) / 2f;
+        drawArcadePanel(ix, iy, 54f, 50f, new Color(0.10f, 0.14f, 0.18f, 1f), Color.GOLD);
 
         batch.setColor(Color.WHITE);
         switch (iconType) {
-            case 1 -> batch.draw(assets.iconSpeedBootsTexture, ix + 5, V_HEIGHT - (iy + 47), 44, 44);
-            case 2 -> batch.draw(assets.getStationSprite(StationType.WASHER), ix + 5, V_HEIGHT - (iy + 44), 44, 38);
-            case 3 -> batch.draw(assets.getBaySprite(BinType.RECYCLABLE, 2, 4), ix + 5, V_HEIGHT - (iy + 44), 44, 38);
-            case 4 -> drawCleanerBot(ix + 27, iy + 32, 0.82f, menuAnimTick * 1.2f, 0f);
+            case 1 -> batch.draw(assets.iconSpeedBootsTexture, ix + 5f, V_HEIGHT - (iy + 47f), 44f, 44f);
+            case 2 -> batch.draw(assets.getStationSprite(StationType.WASHER), ix + 5f, V_HEIGHT - (iy + 44f), 44f, 38f);
+            case 3 -> batch.draw(assets.getBaySprite(BinType.RECYCLABLE, 2, 4), ix + 5f, V_HEIGHT - (iy + 44f), 44f, 38f);
+            case 4 -> drawCleanerBot(ix + 27f, iy + 32f, 0.82f, menuAnimTick * 1.2f, 0f);
         }
 
-        assets.fontMedium.setColor(Color.WHITE);
-        assets.fontMedium.draw(batch, title, row.x + 76, V_HEIGHT - (row.y + 14));
-        assets.fontSmall.setColor(new Color(0.9f, 0.95f, 1f, 0.9f));
-        assets.fontSmall.draw(batch, subtitle, row.x + 76, V_HEIGHT - (row.y + 40));
+        float textX = row.x + 70f;
+        float pillW = 114f;
+        float maxTextW = (row.x + row.width - pillW - 16f) - textX;
 
-        // Right Price Button Pill
-        drawArcadePanel(row.x + row.width - 145, row.y + 11, 132, row.height - 22, new Color(0.12f, 0.16f, 0.22f, 1f), Color.GOLD);
-        drawCenteredText(assets.fontMedium, priceTag, row.x + row.width - 79, row.y + row.height / 2f, Color.GOLD);
+        assets.fontMedium.getData().setScale(1.12f);
+        glyphLayout.setText(assets.fontMedium, title);
+        if (glyphLayout.width > maxTextW) {
+            assets.fontMedium.getData().setScale(1.12f * (maxTextW / glyphLayout.width));
+        }
+        assets.fontMedium.setColor(Color.WHITE);
+        assets.fontMedium.draw(batch, title, textX, V_HEIGHT - (row.y + 12f));
+        assets.fontMedium.getData().setScale(1.35f);
+
+        assets.fontSmall.getData().setScale(0.90f);
+        assets.fontSmall.setColor(new Color(0.92f, 0.96f, 1f, 0.92f));
+        assets.fontSmall.draw(batch, subtitle, textX, V_HEIGHT - (row.y + 36f),
+                maxTextW, com.badlogic.gdx.utils.Align.left, true);
+        assets.fontSmall.getData().setScale(1.0f);
+
+        float pillX = row.x + row.width - pillW - 8f;
+        drawArcadePanel(pillX, row.y + 14f, pillW, row.height - 28f, new Color(0.12f, 0.16f, 0.22f, 1f), Color.GOLD);
+        drawCenteredText(assets.fontMedium, priceTag, pillX + pillW / 2f, row.y + row.height / 2f,
+                "MAXED".equals(priceTag) ? Color.GREEN : Color.GOLD);
     }
 
     private void drawCurrencyBadge(float x, float y, int amount) {
@@ -6271,8 +6630,44 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
 
-        // 7. Forklift, CleanerBot, P2, & P1
-        stageDrawQueue.add(new StageDrawEntry(controller.getForkliftY() + 72f, this::drawForklift));
+        // 7. Forklift, Andrew NPC, CleanerBot, P2, & P1
+        final boolean zoomActiveForForklift = tutZoomApplied;
+        stageDrawQueue.add(new StageDrawEntry(controller.getForkliftY() + 72f, () -> {
+            if (forkliftJumpTimer > 0f) {
+                float jt = forkliftJumpTimer / 0.44f;
+                float jumpPx = (float) Math.sin(jt * Math.PI) * 26f;
+                com.badlogic.gdx.math.Matrix4 baseMat = zoomActiveForForklift
+                        ? tutorialZoomMatrix
+                        : (uiTransformActive ? uiTransform : uiIdentity);
+                forkliftJumpMatrix.set(baseMat).translate(0f, jumpPx, 0f);
+                batch.setTransformMatrix(forkliftJumpMatrix);
+                drawForklift();
+                batch.setTransformMatrix(baseMat);
+            } else {
+                drawForklift();
+            }
+        }));
+        if (andrewFloorState != AndrewFloorState.HIDDEN && andrewFloorState != AndrewFloorState.CALLING_OUT) {
+            stageDrawQueue.add(new StageDrawEntry(andrewY + 19f, () -> {
+                boolean celeb = victoryCelebrationActive && andrewFloorState == AndrewFloorState.PRESENT;
+                float demoHop = (andrewActionHopTimer > 0f)
+                        ? (float) Math.sin((andrewActionHopTimer / 0.28f) * Math.PI) * 11f : 0f;
+                float aJump = (celeb ? celebJump * 0.9f : 0f) + demoHop + andrewJumpHeight;
+                Direction aDir = celeb ? Direction.DOWN : andrewFacing;
+                float aCycle = celeb ? (menuAnimTick * 1.4f) : andrewWalkCycle;
+                String heldTag = (andrewHeldRealItem != null) ? andrewHeldRealItem.getDisplayTag() : andrewDemoItemTag;
+                boolean holding = (heldTag != null && !celeb);
+
+                if (holding && aDir == Direction.UP) {
+                    drawAndrewHeldProp(andrewX, andrewY - aJump, aDir, heldTag);
+                }
+                drawPlayerAvatar(andrewNpc, andrewX, andrewY, 1.0f, aCycle, aDir, aJump, holding);
+                if (holding && aDir != Direction.UP) {
+                    drawAndrewHeldProp(andrewX, andrewY - aJump, aDir, heldTag);
+                    drawPlayerHeldHands(andrewNpc, andrewX, andrewY, 1.0f, aCycle, aDir, aJump);
+                }
+            }));
+        }
 
         CleanerBot bot = controller.getCleanerBot();
         if (bot.getLevel() > 0) {
@@ -6346,8 +6741,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         renderFxParticles();
         drawIncineratorRoofVents();
         if (!stageEnded && activeTutorialStep == null) {
+            drawPlayerDashIndicator(controller.getPlayer(), 0);
             drawPlayerAimIndicator(controller.getPlayer(), 0);
             if (controller.isCoopMode()) {
+                drawPlayerDashIndicator(controller.getPlayer2(), 1);
                 drawPlayerAimIndicator(controller.getPlayer2(), 1);
             }
             drawProximityIndicators();
@@ -6397,11 +6794,618 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         shownSortingTutBins.clear();
         shownForkliftTut = false;
         shownMachineTutThisShift = false;
+        andrewFloorState = AndrewFloorState.HIDDEN;
+        andrewX = -48f;
+        andrewWalkCycle = 0f;
+        andrewFacing = Direction.RIGHT;
+        andrewWaitingForProcessedSort = false;
+        andrewExitDelay = -1f;
+        andrewEntranceTimer = 0f;
+        andrewCallStage = 0;
+        andrewJumpHeight = 0f;
+        shownAndrewIntroThisShift = false;
+        lastTutorialSequence.clear();
+        lastAndrewReminderText = "";
+        lastAndrewReminderIcon = null;
+        lastAndrewReminderAccent = Color.GOLD;
+        andrewPath.clear();
+        andrewLookTargetX = -1f;
+        andrewLookTargetY = -1f;
+        andrewStepActionDone = false;
+        andrewActionHopTimer = 0f;
+        andrewHeldRealItem = null;
+        andrewDemoItemTag = null;
+        forkliftJumpTimer = 0f;
+        forkliftWakePauseTimer = 0f;
+        forkliftWakeSnorePlayed = false;
+        forkliftForceAwakeVisual = false;
+        forkliftWakePendingOnComplete = null;
+        prevForkliftTrackX = -999f;
+        prevForkliftTrackY = -999f;
+        forkliftActuallyMoving = false;
+        forkliftWheelPhase = 0f;
+        playerPracticeItem = null;
+        playerPracticeBin = null;
+        playerPracticeStation = null;
+        playerPracticeWaitingSpawn = false;
+        playerPracticeWaitTimer = 0f;
+    }
+
+    private void facePlayersTowardAndrew() {
+        controller.getPlayer().aimAt(andrewX, andrewY);
+        if (controller.isCoopMode()) {
+            controller.getPlayer2().aimAt(andrewX, andrewY);
+        }
+    }
+
+    private void setAndrewReminder(String text, Texture icon, Color accent) {
+        lastAndrewReminderText = text;
+        lastAndrewReminderIcon = icon;
+        lastAndrewReminderAccent = accent;
+    }
+
+    private int countVisibleMarkupChars(String text) {
+        if (text == null) return 0;
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '[') {
+                int close = text.indexOf(']', i + 1);
+                if (close != -1) {
+                    i = close;
+                    continue;
+                }
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private String sliceMarkupText(String text, int maxVisible) {
+        if (text == null || maxVisible <= 0) return "";
+        StringBuilder sb = new StringBuilder(text.length() + 4);
+        int visible = 0;
+        for (int i = 0; i < text.length() && visible < maxVisible; i++) {
+            char c = text.charAt(i);
+            if (c == '[') {
+                int close = text.indexOf(']', i + 1);
+                if (close != -1) {
+                    sb.append(text, i, close + 1);
+                    i = close;
+                    continue;
+                }
+            }
+            sb.append(c);
+            visible++;
+        }
+        sb.append("[]");
+        return sb.toString();
+    }
+
+    private Color getBinHighlightColor(BinType bin) {
+        return switch (bin) {
+            case BIODEGRADABLE -> new Color(0.22f, 0.90f, 0.48f, 1f);
+            case RECYCLABLE    -> new Color(0.24f, 0.78f, 1.0f, 1f);
+            case RESIDUAL      -> new Color(0.76f, 0.80f, 0.86f, 1f);
+            case HAZARDOUS     -> new Color(1.0f, 0.36f, 0.32f, 1f);
+        };
+    }
+
+    private float[] getLiveItemCenter(WasteItem item) {
+        if (item == null) return null;
+        if (controller.getPlayer().getHeldItem() == item) {
+            return new float[]{ (float) controller.getPlayer().getX(), (float) controller.getPlayer().getY() - 10f };
+        }
+        if (controller.isCoopMode() && controller.getPlayer2().getHeldItem() == item) {
+            return new float[]{ (float) controller.getPlayer2().getX(), (float) controller.getPlayer2().getY() - 10f };
+        }
+        if (controller.getBeltItems().contains(item) || controller.getThrownItems().contains(item)) {
+            return new float[]{ (float) item.getRenderX() + 23f, (float) item.getRenderY() + 23f };
+        }
+        return null;
+    }
+
+    private void updatePlayerPracticeArrow(float dt) {
+        if (playerPracticeItem != null) {
+            if (playerPracticeWaitingSpawn) {
+                playerPracticeWaitTimer += dt;
+                if (controller.getBeltItems().contains(playerPracticeItem)) {
+                    playerPracticeWaitingSpawn = false;
+                } else if (playerPracticeWaitTimer > 6.0f) {
+                    playerPracticeItem = null;
+                    playerPracticeBin = null;
+                    playerPracticeWaitingSpawn = false;
+                }
+            } else if (getLiveItemCenter(playerPracticeItem) == null) {
+                playerPracticeItem = null;
+                playerPracticeBin = null;
+            }
+        }
+        if (playerPracticeStation != null && !andrewWaitingForProcessedSort) {
+            playerPracticeStation = null;
+            playerPracticeBin = null;
+        }
+    }
+
+    private void drawAndrewHeldProp(float ax, float ay, Direction dir, String tag) {
+        if (tag == null) return;
+        float offsetX = dir.getDx() * 24f - 20f;
+        float offsetY = (dir == Direction.UP) ? -48f : (dir.getDy() * 22f - 14f);
+        Texture tex = assets.getItemSprite(tag);
+        drawSpriteTopDown(tex, ax + offsetX, ay + offsetY, 46f, 46f, Color.WHITE, false);
+    }
+
+    private boolean isNearAndrew(Player actor, float maxDist) {
+        if (actor == null || andrewFloorState != AndrewFloorState.PRESENT) return false;
+        double dist = Math.hypot(andrewX - actor.getX(), andrewY - actor.getY());
+        return dist <= maxDist && actor.isFacingTarget(andrewX, andrewY, 0.25);
+    }
+
+    private boolean canReplayTutorialWithAndrew() {
+        return andrewFloorState == AndrewFloorState.PRESENT
+                && (!lastAndrewReminderText.isEmpty() || !lastTutorialSequence.isEmpty());
+    }
+
+    private void replayCurrentTutorial() {
+        if (!canReplayTutorialWithAndrew()) return;
+        facePlayersTowardAndrew();
+        faceAndrewToward((float) controller.getPlayer().getX(), (float) controller.getPlayer().getY());
+        if (!lastAndrewReminderText.isEmpty()) {
+            TutorialStep reminder = new TutorialStep(
+                    "", lastAndrewReminderText,
+                    andrewX, andrewY - 12f, 0f, 0f,
+                    lastAndrewReminderIcon, lastAndrewReminderAccent, null);
+            queueTutorialSequence(false, reminder);
+            return;
+        }
+        TutorialStep[] copies = new TutorialStep[lastTutorialSequence.size()];
+        for (int i = 0; i < lastTutorialSequence.size(); i++) {
+            TutorialStep s = lastTutorialSequence.get(i);
+            copies[i] = new TutorialStep(
+                    "", s.body, andrewX, andrewY - 12f, 0f, 0f,
+                    s.icon, s.accent, null);
+        }
+        queueTutorialSequence(false, copies);
+    }
+
+    private boolean isAndrewCollidingForkliftVisual(float cx, float cy, float pad) {
+        if (controller.isForkliftBusy()) return false;
+        float fkX = controller.getForkliftX();
+        float fkY = controller.getForkliftY();
+        return cx >= (fkX - 18f - pad) && cx <= (fkX + 126f + pad)
+                && cy >= (fkY - 8f - pad) && cy <= (fkY + 84f + pad);
+    }
+
+    private boolean isAndrewSpotClear(float cx, float cy, boolean strict) {
+        if (cx < 42f || cx > 854f || cy < 84f || cy > 446f) return false;
+        double footR = strict ? 24.0 : 18.0;
+        if (controller.isPointBlocked(cx, cy, footR)) return false;
+        if (strict && controller.isPointBlocked(cx, cy - 16.0, 18.0)) return false;
+        if (isAndrewCollidingForkliftVisual(cx, cy, strict ? 12f : 4f)) return false;
+        if (strict) {
+            Player p1 = controller.getPlayer();
+            if (Math.hypot(cx - p1.getX(), cy - p1.getY()) < 44.0) return false;
+            if (controller.isCoopMode()) {
+                Player p2 = controller.getPlayer2();
+                if (Math.hypot(cx - p2.getX(), cy - p2.getY()) < 44.0) return false;
+            }
+        }
+        return true;
+    }
+
+    private float[] findOpenStandSpotNear(float targetX, float targetY, float fromX, float fromY) {
+        float[] radii = { 62f, 76f, 92f, 108f, 126f, 144f };
+        for (int pass = 0; pass < 2; pass++) {
+            boolean strict = (pass == 0);
+            for (float r : radii) {
+                boolean found = false;
+                float bestX = 64f, bestY = 240f;
+                float bestScore = Float.MAX_VALUE;
+                for (int a = 0; a < 20; a++) {
+                    double ang = a * (Math.PI * 2.0 / 20.0);
+                    float cx = targetX + (float) (Math.cos(ang) * r);
+                    float cy = targetY + (float) (Math.sin(ang) * r);
+                    if (!isAndrewSpotClear(cx, cy, strict)) continue;
+                    float distFromCur = (float) Math.hypot(cx - fromX, cy - fromY);
+                    float frontBias = (cy >= targetY + 12f) ? -14f : 10f;
+                    float score = distFromCur + frontBias;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestX = cx;
+                        bestY = cy;
+                        found = true;
+                    }
+                }
+                if (found) return new float[]{ bestX, bestY };
+            }
+        }
+        return findAndrewFloorSpot();
+    }
+
+    private void planAndrewPathTo(float goalX, float goalY) {
+        andrewPath.clear();
+        andrewTargetX = goalX;
+        andrewTargetY = goalY;
+
+        float startX = Math.max(30f, Math.min(860f, andrewX));
+        float startY = Math.max(74f, Math.min(454f, andrewY));
+        if (Math.hypot(goalX - startX, goalY - startY) <= 18f) {
+            andrewPath.add(new float[]{ goalX, goalY });
+            return;
+        }
+
+        int cell = 20;
+        int cols = 45, rows = 26;
+        int sCol = Math.max(1, Math.min(cols - 2, (int) (startX / cell)));
+        int sRow = Math.max(4, Math.min(rows - 3, (int) (startY / cell)));
+        int gCol = Math.max(1, Math.min(cols - 2, (int) (goalX / cell)));
+        int gRow = Math.max(4, Math.min(rows - 3, (int) (goalY / cell)));
+
+        boolean[][] vis = new boolean[rows][cols];
+        int[][] pR = new int[rows][cols];
+        int[][] pC = new int[rows][cols];
+        java.util.Queue<int[]> q = new java.util.ArrayDeque<>();
+        q.add(new int[]{ sRow, sCol });
+        vis[sRow][sCol] = true;
+
+        int[] dR = { -1, 1, 0, 0 };
+        int[] dC = { 0, 0, -1, 1 };
+        int bR = sRow, bC = sCol;
+        double bDist = Math.hypot(sCol - gCol, sRow - gRow);
+
+        while (!q.isEmpty()) {
+            int[] cur = q.poll();
+            int r = cur[0], c = cur[1];
+            if (r == gRow && c == gCol) { bR = r; bC = c; break; }
+            double d = Math.hypot(c - gCol, r - gRow);
+            if (d < bDist) { bDist = d; bR = r; bC = c; }
+
+            for (int i = 0; i < 4; i++) {
+                int nr = r + dR[i], nc = c + dC[i];
+                if (nr < 4 || nr >= rows - 2 || nc < 1 || nc >= cols - 2 || vis[nr][nc]) continue;
+                float wx = nc * cell + 10f;
+                float wy = nr * cell + 10f;
+                if (controller.isPointBlocked(wx, wy, 19.0) || isAndrewCollidingForkliftVisual(wx, wy, 4f)) continue;
+                vis[nr][nc] = true;
+                pR[nr][nc] = r;
+                pC[nr][nc] = c;
+                q.add(new int[]{ nr, nc });
+            }
+        }
+
+        List<float[]> rev = new ArrayList<>();
+        int trR = bR, trC = bC;
+        while (!(trR == sRow && trC == sCol)) {
+            rev.add(new float[]{ trC * cell + 10f, trR * cell + 10f });
+            int pr = pR[trR][trC], pc = pC[trR][trC];
+            trR = pr;
+            trC = pc;
+        }
+        for (int i = rev.size() - 1; i >= 0; i--) {
+            andrewPath.add(rev.get(i));
+        }
+        andrewPath.add(new float[]{ goalX, goalY });
+    }
+
+    private boolean isAndrewWalkingPath() {
+        return !andrewPath.isEmpty() || Math.hypot(andrewTargetX - andrewX, andrewTargetY - andrewY) > 4f;
+    }
+
+    private void stepAndrewAlongPath(float dt, float speed) {
+        float rem = speed * dt;
+        while (rem > 0f && !andrewPath.isEmpty()) {
+            float[] wp = andrewPath.peek();
+            float dx = wp[0] - andrewX;
+            float dy = wp[1] - andrewY;
+            float dist = (float) Math.hypot(dx, dy);
+            if (dist <= rem) {
+                andrewX = wp[0];
+                andrewY = wp[1];
+                andrewPath.poll();
+                rem -= dist;
+            } else {
+                andrewX += (dx / dist) * rem;
+                andrewY += (dy / dist) * rem;
+                rem = 0f;
+            }
+            if (dist > 0.5f) {
+                if (Math.abs(dx) >= Math.abs(dy)) {
+                    andrewFacing = (dx >= 0f) ? Direction.RIGHT : Direction.LEFT;
+                } else {
+                    andrewFacing = (dy >= 0f) ? Direction.DOWN : Direction.UP;
+                }
+            }
+        }
+        andrewWalkCycle += dt * (speed > 180f ? 14.0f : 10.5f);
+    }
+
+    private void faceAndrewToward(float tx, float ty) {
+        double dx = tx - andrewX;
+        double dy = ty - andrewY;
+        if (Math.hypot(dx, dy) < 2.0) {
+            andrewFacing = Direction.DOWN;
+            return;
+        }
+        if (Math.abs(dx) >= Math.abs(dy)) {
+            andrewFacing = (dx >= 0) ? Direction.RIGHT : Direction.LEFT;
+        } else {
+            andrewFacing = (dy >= 0) ? Direction.DOWN : Direction.UP;
+        }
+    }
+
+    private void spawnTutorialDemoParticles(float cx, float cy, ParticleKind kind, int count) {
+        for (int i = 0; i < count; i++) {
+            double ang = -Math.PI * (0.05 + Math.random() * 0.90);
+            float spd = 48f + (float) (Math.random() * 92.0);
+            fxParticles.add(new FxParticle(
+                    cx + (float) ((Math.random() - 0.5) * 18.0),
+                    cy + (float) ((Math.random() - 0.5) * 14.0),
+                    (float) (Math.cos(ang) * spd),
+                    (float) (Math.sin(ang) * spd) - 18f,
+                    (kind == ParticleKind.BURN) ? -18f : 210f,
+                    0.34f + (float) (Math.random() * 0.24f),
+                    11f + (float) (Math.random() * 6f), kind));
+        }
+    }
+
+    private void performAndrewStepAction(TutorialStep step) {
+        if (step == null || step.demoAction == AndrewDemoAction.NONE) return;
+        faceAndrewToward(step.focusX, step.focusY);
+
+        switch (step.demoAction) {
+            case WAVE -> {
+                andrewActionHopTimer = 0.28f;
+                playSfx(assets.sfxGrab, 1.15f, 0.65f);
+            }
+            case GRAB_ITEM -> {
+                andrewActionHopTimer = 0.24f;
+                if (step.demoRealItem != null && controller.getBeltItems().remove(step.demoRealItem)) {
+                    step.demoRealItem.stopProjectile();
+                    step.demoRealItem.clearSpawnDrop();
+                    andrewHeldRealItem = step.demoRealItem;
+                }
+                andrewDemoItemTag = step.demoItemTag;
+                playSfx(assets.sfxGrab, 1.1f);
+                spawnTutorialDemoParticles(step.focusX, step.focusY, ParticleKind.DUST, 5);
+                controller.getPopups().add(new FloatingText("GRABBED!", step.focusX - 28f, step.focusY - 26f, java.awt.Color.YELLOW));
+            }
+            case DROP_IN_BIN -> {
+                andrewActionHopTimer = 0.26f;
+                StorageBay bay = (step.demoBinType != null) ? findBayByType(step.demoBinType) : null;
+                if (andrewHeldRealItem != null && bay != null) {
+                    try {
+                        bay.accept(andrewHeldRealItem);
+                    } catch (Exception ignored) {}
+                    andrewHeldRealItem = null;
+                }
+                andrewDemoItemTag = null;
+                playSfx(assets.sfxBinCorrect, 1.0f);
+                spawnTutorialDemoParticles(step.focusX, step.focusY - 6f, ParticleKind.SPARK, 7);
+                controller.getPopups().add(new FloatingText("SORTED!", step.focusX - 24f, step.focusY - 30f, java.awt.Color.GREEN));
+            }
+            case LOAD_MACHINE -> {
+                andrewActionHopTimer = 0.26f;
+                WorkStation ws = (step.demoStationType != null) ? findStationByType(step.demoStationType) : null;
+                if (andrewHeldRealItem != null && ws != null && ws.isEmpty() && !ws.isBroken()) {
+                    ws.placeItem(andrewHeldRealItem);
+                    andrewHeldRealItem = null;
+                }
+                andrewDemoItemTag = null;
+                playSfx(assets.sfxGrab, 1.18f);
+                ParticleKind pk = (step.demoStationType == StationType.WASHER) ? ParticleKind.SPLASH : ParticleKind.SPARK;
+                spawnTutorialDemoParticles(step.focusX, step.focusY - 6f, pk, 7);
+                controller.getPopups().add(new FloatingText("LOADED!", step.focusX - 24f, step.focusY - 32f, java.awt.Color.CYAN));
+            }
+            case WAKE_FORKLIFT -> {
+                // Forklift stays asleep while Andrew explains; the scream fires after the awkward pause
+            }
+            case WAKE_FORKLIFT_SHOUT -> {
+                andrewActionHopTimer = 0.34f;
+                forkliftJumpTimer = 0.50f;
+                countdownShake = 18.0f;
+                playSfx(assets.sfxCountdownGo, 1.12f, 0.90f);
+                playSfx(assets.sfxIntroJump, 1.18f, 0.85f);
+                spawnTutorialDemoParticles(step.focusX, step.focusY + 14f, ParticleKind.DUST, 10);
+                spawnTutorialDemoParticles(step.focusX, step.focusY - 14f, ParticleKind.SPARK, 10);
+                controller.getPopups().add(new FloatingText("WAKE UP!", andrewX - 34f, andrewY - 48f, java.awt.Color.YELLOW));
+            }
+            case INSPECT_INCINERATOR -> {
+                andrewActionHopTimer = 0.26f;
+                playSfx(assets.sfxIncineratorBurn, 1.05f, 0.45f);
+                spawnTutorialDemoParticles(step.focusX, step.focusY - 4f, ParticleKind.BURN, 9);
+            }
+            case INSPECT_BELT -> {
+                andrewActionHopTimer = 0.26f;
+                playSfx(assets.sfxGrab, 1.25f, 0.72f);
+                spawnTutorialDemoParticles(step.focusX, step.focusY, ParticleKind.SPARK, 6);
+            }
+            default -> {}
+        }
+    }
+
+    private float[] findAndrewFloorSpot() {
+        float[][] candidates = {
+                { 64f, 240f }, { 64f, 200f }, { 64f, 285f }, { 64f, 330f },
+                { 64f, 155f }, { 96f, 240f }, { 96f, 310f }, { 96f, 175f }
+        };
+        for (float[] c : candidates) {
+            if (!controller.isPointBlocked(c[0], c[1], 18)) {
+                return c;
+            }
+        }
+        return new float[]{ 64f, 240f };
+    }
+
+    private void summonAndrewToFloor(boolean waitForProcessedSort) {
+        if (andrewFloorState == AndrewFloorState.HIDDEN || andrewFloorState == AndrewFloorState.WALKING_OUT) {
+            boolean doIntroJump = (controller.getCurrentLevel().getLevelNumber() == 1
+                    && !shownAndrewIntroThisShift && andrewFloorState == AndrewFloorState.HIDDEN);
+            float[] spot;
+            if (controller.getCurrentLevel().getLevelNumber() == 1 && !shownAndrewIntroThisShift) {
+                Player p1 = controller.getPlayer();
+                spot = findOpenStandSpotNear((float) p1.getX() - 56f, (float) p1.getY(), 58f, (float) p1.getY());
+            } else {
+                spot = findAndrewFloorSpot();
+            }
+
+            if (doIntroJump) {
+                andrewX = -46f;
+                andrewY = spot[1];
+                andrewTargetX = spot[0];
+                andrewTargetY = spot[1];
+                andrewEntranceTimer = 0f;
+                andrewCallStage = 0;
+                andrewJumpHeight = 0f;
+                andrewFacing = Direction.RIGHT;
+                andrewFloorState = AndrewFloorState.CALLING_OUT;
+            } else {
+                if (andrewFloorState == AndrewFloorState.HIDDEN) {
+                    andrewX = -38f;
+                    andrewY = spot[1];
+                }
+                andrewFloorState = AndrewFloorState.WALKING_IN;
+                andrewFacing = Direction.RIGHT;
+                planAndrewPathTo(spot[0], spot[1]);
+            }
+        }
+        if (waitForProcessedSort) andrewWaitingForProcessedSort = true;
+        andrewExitDelay = -1f;
+    }
+
+    private void dismissAndrewToExit() {
+        if (andrewFloorState == AndrewFloorState.WALKING_IN || andrewFloorState == AndrewFloorState.PRESENT) {
+            andrewFloorState = AndrewFloorState.WALKING_OUT;
+            andrewWaitingForProcessedSort = false;
+            andrewExitDelay = -1f;
+            float[] leftDoor = findAndrewFloorSpot();
+            planAndrewPathTo(leftDoor[0], leftDoor[1]);
+        }
+    }
+
+    private void maybeSummonAndrewForStageStart() {
+        int lvlNum = controller.getCurrentLevel().getLevelNumber();
+        if (lvlNum == 1 && (!controller.isTutSortingDone() || !controller.isTutSpeedUpDone())) {
+            summonAndrewToFloor(false);
+        } else if ((lvlNum == FacilityLevel.DISMANTLER_UNLOCK_LEVEL && !controller.isTutDismantlerDone())
+                || (lvlNum == FacilityLevel.WASHER_UNLOCK_LEVEL && !controller.isTutWasherDone())
+                || (lvlNum == FacilityLevel.NEUTRALIZER_UNLOCK_LEVEL && !controller.isTutNeutralizerDone())) {
+            summonAndrewToFloor(true);
+        }
+    }
+
+    private void updateAndrewOnFloor(float dt) {
+        if (andrewActionHopTimer > 0f) {
+            andrewActionHopTimer = Math.max(0f, andrewActionHopTimer - dt);
+        }
+        if (andrewFloorState == AndrewFloorState.HIDDEN) return;
+        if (controller.isGameOver() || controller.isGameWon()) return;
+
+        // During an active tutorial step, Andrew walks right up to the focused object and interacts with it!
+        if (activeTutorialStep != null) {
+            if (!andrewPath.isEmpty()) {
+                stepAndrewAlongPath(dt, 230f);
+                if (andrewPath.isEmpty()) {
+                    andrewWalkCycle = 0f;
+                    if (!andrewStepActionDone) {
+                        andrewStepActionDone = true;
+                        performAndrewStepAction(activeTutorialStep);
+                    }
+                }
+            } else {
+                andrewWalkCycle = 0f;
+                if (andrewLookTargetX >= 0f) {
+                    faceAndrewToward(andrewLookTargetX, andrewLookTargetY);
+                }
+                if (!andrewStepActionDone) {
+                    andrewStepActionDone = true;
+                    performAndrewStepAction(activeTutorialStep);
+                }
+            }
+            return;
+        }
+
+        switch (andrewFloorState) {
+            case CALLING_OUT -> {
+                andrewEntranceTimer += dt;
+                facePlayersTowardAndrew();
+                if (andrewCallStage == 0 && andrewEntranceTimer >= 0.08f) {
+                    andrewCallStage = 1;
+                    playSfx(assets.sfxGrab, 1.25f, 0.72f);
+                    controller.getPopups().add(new FloatingText("Hey!", 14f, Math.max(76f, andrewY - 26f), java.awt.Color.YELLOW));
+                } else if (andrewCallStage == 1 && andrewEntranceTimer >= 0.72f) {
+                    andrewCallStage = 2;
+                    playSfx(assets.sfxGrab, 1.38f, 0.78f);
+                    controller.getPopups().add(new FloatingText("Hey there!", 16f, Math.max(76f, andrewY - 38f), java.awt.Color.YELLOW));
+                }
+                if (andrewEntranceTimer >= 1.38f) {
+                    andrewFloorState = AndrewFloorState.JUMPING_IN;
+                    andrewEntranceTimer = 0f;
+                    andrewJumpStartX = -46f;
+                    andrewJumpEndX = 58f;
+                    andrewFacing = Direction.RIGHT;
+                    playSfx(assets.sfxIntroJump, 1.05f, 0.78f);
+                }
+            }
+            case JUMPING_IN -> {
+                andrewEntranceTimer += dt;
+                facePlayersTowardAndrew();
+                float jt = Math.min(1f, andrewEntranceTimer / 0.46f);
+                andrewX = andrewJumpStartX + (andrewJumpEndX - andrewJumpStartX) * jt;
+                andrewJumpHeight = (float) Math.sin(jt * Math.PI) * 46f;
+                andrewFacing = Direction.RIGHT;
+                andrewWalkCycle += dt * 11.5f;
+                if (jt >= 1f) {
+                    andrewX = andrewJumpEndX;
+                    andrewJumpHeight = 0f;
+                    andrewFloorState = AndrewFloorState.WALKING_IN;
+                    playSfx(assets.sfxFootstep, 0.95f, 0.85f);
+                    spawnTutorialDemoParticles(andrewX, andrewY + 14f, ParticleKind.DUST, 6);
+                    planAndrewPathTo(andrewTargetX, andrewTargetY);
+                }
+            }
+            case WALKING_IN -> {
+                if (controller.getCurrentLevel().getLevelNumber() == 1 && !shownAndrewIntroThisShift) {
+                    facePlayersTowardAndrew();
+                }
+                if (!andrewPath.isEmpty()) {
+                    stepAndrewAlongPath(dt, 165f);
+                } else {
+                    andrewWalkCycle = 0f;
+                    andrewFloorState = AndrewFloorState.PRESENT;
+                }
+            }
+            case PRESENT -> {
+                andrewWalkCycle = 0f;
+                Player p1 = controller.getPlayer();
+                faceAndrewToward((float) p1.getX(), (float) p1.getY());
+                if (andrewExitDelay > 0f && !victoryCelebrationActive) {
+                    andrewExitDelay -= dt;
+                    if (andrewExitDelay <= 0f) {
+                        dismissAndrewToExit();
+                    }
+                }
+            }
+            case WALKING_OUT -> {
+                if (!andrewPath.isEmpty()) {
+                    stepAndrewAlongPath(dt, 175f);
+                } else {
+                    andrewFacing = Direction.LEFT;
+                    andrewWalkCycle += dt * 11.0f;
+                    andrewX -= 150f * dt;
+                    if (andrewX <= -48f) {
+                        andrewX = -48f;
+                        andrewWalkCycle = 0f;
+                        andrewFloorState = AndrewFloorState.HIDDEN;
+                    }
+                }
+            }
+            default -> {}
+        }
     }
 
     private void startTutorialStep(TutorialStep step) {
         if (step == null) return;
         resetAllThrowCharges();
+        controller.clearScreenShake();
         if (activeTutorialStep == null) {
             tutorialFocusX = step.focusX;
             tutorialFocusY = step.focusY;
@@ -6413,12 +7417,59 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
         tutorialRevealChars = 0f;
         tutorialInputLock = 0.28f;
+
+        andrewStepActionDone = false;
+        andrewLookTargetX = step.focusX;
+        andrewLookTargetY = step.focusY;
+        if (step.demoAction != AndrewDemoAction.NONE) {
+            if (andrewFloorState == AndrewFloorState.HIDDEN) {
+                andrewX = -32f;
+                andrewY = Math.max(84f, Math.min(440f, step.focusY));
+            }
+            andrewFloorState = AndrewFloorState.PRESENT;
+            if (step.demoAction == AndrewDemoAction.WAVE || step.demoAction == AndrewDemoAction.WAKE_FORKLIFT_SHOUT) {
+                andrewPath.clear();
+                andrewTargetX = andrewX;
+                andrewTargetY = andrewY;
+                if (step.demoAction == AndrewDemoAction.WAVE) {
+                    Player p1 = controller.getPlayer();
+                    andrewLookTargetX = (float) p1.getX();
+                    andrewLookTargetY = (float) p1.getY();
+                }
+                facePlayersTowardAndrew();
+                andrewStepActionDone = true;
+                performAndrewStepAction(step);
+            } else {
+                float[] stand = findOpenStandSpotNear(step.focusX, step.focusY, andrewX, andrewY);
+                planAndrewPathTo(stand[0], stand[1]);
+                if (andrewPath.isEmpty()) {
+                    andrewStepActionDone = true;
+                    performAndrewStepAction(step);
+                }
+            }
+        } else {
+            andrewStepActionDone = true;
+            andrewPath.clear();
+            facePlayersTowardAndrew();
+        }
         playSfx(assets.sfxClick, 1.15f);
     }
 
     private void queueTutorialSequence(TutorialStep... steps) {
+        queueTutorialSequence(true, steps);
+    }
+
+    private void queueTutorialSequence(boolean recordForReplay, TutorialStep... steps) {
+        if (recordForReplay) {
+            lastTutorialSequence.clear();
+        }
         for (TutorialStep s : steps) {
-            if (s != null) tutorialSteps.add(s);
+            if (s != null) {
+                tutorialSteps.add(s);
+                if (recordForReplay) {
+                    lastTutorialSequence.add(s);
+                }
+            }
         }
         if (activeTutorialStep == null && !tutorialSteps.isEmpty()) {
             startTutorialStep(tutorialSteps.poll());
@@ -6427,31 +7478,100 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void advanceTutorialDialogue() {
         if (activeTutorialStep == null || tutorialInputLock > 0f) return;
-        if (tutorialRevealChars < activeTutorialStep.body.length()) {
-            tutorialRevealChars = activeTutorialStep.body.length();
+        int totalVisible = countVisibleMarkupChars(activeTutorialStep.body);
+        if (tutorialRevealChars < totalVisible) {
+            tutorialRevealChars = totalVisible;
             playSfx(assets.sfxClick, 1.05f);
             return;
+        }
+        // If player clicks Continue while Andrew is still walking, finish his demonstration cleanly
+        if (!andrewStepActionDone && activeTutorialStep.demoAction != AndrewDemoAction.NONE) {
+            andrewX = andrewTargetX;
+            andrewY = andrewTargetY;
+            andrewPath.clear();
+            andrewWalkCycle = 0f;
+            andrewStepActionDone = true;
+            performAndrewStepAction(activeTutorialStep);
         }
         if (activeTutorialStep.hasTrail) {
             lingeringTrailStep = activeTutorialStep;
             tutorialTrailFadeTimer = 1.6f;
         }
         Runnable doneHook = activeTutorialStep.onComplete;
+        if (activeTutorialStep.demoAction == AndrewDemoAction.WAKE_FORKLIFT) {
+            activeTutorialStep = null;
+            forkliftWakePauseTimer = 2.05f;
+            forkliftWakeSnorePlayed = false;
+            forkliftWakePendingOnComplete = doneHook;
+            playSfx(assets.sfxClick, 0.95f);
+            return;
+        }
         if (doneHook != null) doneHook.run();
         if (!tutorialSteps.isEmpty()) {
             startTutorialStep(tutorialSteps.poll());
         } else {
             activeTutorialStep = null;
+            andrewDemoItemTag = null;
+            if (andrewHeldRealItem != null) {
+                andrewHeldRealItem.setPosition(andrewX - 23f, andrewY - 23f);
+                controller.getThrownItems().add(andrewHeldRealItem);
+                andrewHeldRealItem = null;
+            }
             playSfx(assets.sfxSuccess, 1.08f);
         }
     }
 
     private boolean updateTutorialState(float dt) {
-        if (activeTutorialStep != null) {
+        if (forkliftWakePauseTimer > 0f) {
+            controller.getPopups().removeIf(FloatingText::update);
+            if (andrewFloorState != AndrewFloorState.HIDDEN) {
+                facePlayersTowardAndrew();
+            }
             tutorialZoomProgress = Math.min(1f, tutorialZoomProgress + dt * 3.4f);
-            tutorialFocusX += (activeTutorialStep.focusX - tutorialFocusX) * Math.min(1f, dt * 8.5f);
-            tutorialFocusY += (activeTutorialStep.focusY - tutorialFocusY) * Math.min(1f, dt * 8.5f);
-            tutorialRevealChars = Math.min(activeTutorialStep.body.length(), tutorialRevealChars + dt * 62f);
+            float fx = controller.getForkliftX() + 46f;
+            float fy = controller.getForkliftY() + 28f;
+            tutorialFocusX += (fx - tutorialFocusX) * Math.min(1f, dt * 8.5f);
+            tutorialFocusY += (fy - tutorialFocusY) * Math.min(1f, dt * 8.5f);
+            forkliftWakePauseTimer -= dt;
+            if (!forkliftWakeSnorePlayed && forkliftWakePauseTimer <= 1.35f) {
+                forkliftWakeSnorePlayed = true;
+                playSfx(assets.sfxForkliftSnore, 1.0f, 0.90f);
+            }
+            if (forkliftWakePauseTimer <= 0f) {
+                forkliftWakePauseTimer = 0f;
+                forkliftForceAwakeVisual = true;
+                Runnable finishHook = forkliftWakePendingOnComplete;
+                forkliftWakePendingOnComplete = null;
+                TutorialStep shoutStep = new TutorialStep(
+                        "",
+                        "WAKE UP!",
+                        fx, fy, 118f, 88f,
+                        assets.forkliftTexture, Color.ORANGE,
+                        () -> {
+                            forkliftForceAwakeVisual = false;
+                            controller.tryDispatchForklift();
+                            if (finishHook != null) finishHook.run();
+                        }
+                ).withDemo(AndrewDemoAction.WAKE_FORKLIFT_SHOUT, null, null, null, null);
+                startTutorialStep(shoutStep);
+            }
+            return true;
+        }
+        if (activeTutorialStep != null) {
+            controller.getPopups().removeIf(FloatingText::update);
+            if (andrewFloorState != AndrewFloorState.HIDDEN) {
+                facePlayersTowardAndrew();
+            }
+            tutorialZoomProgress = Math.min(1f, tutorialZoomProgress + dt * 3.4f);
+            float goalFocusX = activeTutorialStep.focusX;
+            float goalFocusY = activeTutorialStep.focusY;
+            if (!andrewStepActionDone && isAndrewWalkingPath()) {
+                goalFocusX = andrewX * 0.65f + activeTutorialStep.focusX * 0.35f;
+                goalFocusY = andrewY * 0.65f + activeTutorialStep.focusY * 0.35f;
+            }
+            tutorialFocusX += (goalFocusX - tutorialFocusX) * Math.min(1f, dt * 8.5f);
+            tutorialFocusY += (goalFocusY - tutorialFocusY) * Math.min(1f, dt * 8.5f);
+            tutorialRevealChars = Math.min(countVisibleMarkupChars(activeTutorialStep.body), tutorialRevealChars + dt * 62f);
             if (tutorialInputLock > 0f) tutorialInputLock = Math.max(0f, tutorialInputLock - dt);
             return true;
         }
@@ -6500,7 +7620,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         if (activeTutorialStep != null || tutorialZoomProgress > 0.02f) return false;
         int lvlNum = controller.getCurrentLevel().getLevelNumber();
         if (lvlNum == 1) {
-            return !controller.isTutSortingDone() && shownSortingTutBins.isEmpty();
+            return !controller.isTutSortingDone() && (!shownAndrewIntroThisShift || shownSortingTutBins.isEmpty());
         }
         if (lvlNum == FacilityLevel.DISMANTLER_UNLOCK_LEVEL) {
             return !controller.isTutDismantlerDone() && !shownMachineTutThisShift;
@@ -6520,6 +7640,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         if (!controller.isTutSpeedUpDone() && !isWaitingForInitialTutorialItem()
                 && controller.getTimerSpeedStage() >= 2) {
+            if (andrewFloorState == AndrewFloorState.HIDDEN || andrewFloorState == AndrewFloorState.WALKING_OUT) {
+                summonAndrewToFloor(false);
+            }
             float sx = controller.getBeltStartX() + 23f;
             float sy = controller.getBeltStartY() + 23f;
             float ex = controller.getBeltEndX() + 23f;
@@ -6527,51 +7650,84 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             float beltCx = (sx + ex) * 0.5f;
             float beltCy = (sy + ey) * 0.5f;
             boolean horiz = Math.abs(ex - sx) >= Math.abs(ey - sy);
+            setAndrewReminder(
+                    "The belt speeds up as the shift timer drops! Stay sharp and clear items before they hit the [#FF7043]incinerator[].",
+                    assets.beltHorizontalTexture, Color.ORANGE);
             queueTutorialSequence(new TutorialStep(
-                    "SPEEDING UP! (x2)",
-                    "The conveyor just got faster! The belt speeds up as the shift timer drops, so keep up before trash hits the incinerator.",
+                    "",
+                    "Heads up! The conveyor just kicked into [#FFA633]x2 speed[]! It gets faster as the shift timer drops, so stay sharp. You've got this!",
                     beltCx, beltCy, horiz ? 110f : 64f, horiz ? 64f : 110f,
-                    sx, sy, ex, ey, 0f, 0f,
                     assets.beltHorizontalTexture, Color.ORANGE,
                     () -> {
                         controller.setTutSpeedUpDone(true);
                         SaveManager.save(controller);
+                        if (!andrewWaitingForProcessedSort) {
+                            andrewExitDelay = 0.65f;
+                        }
                     }
-            ));
+            ).withDemo(AndrewDemoAction.INSPECT_BELT, null, null, null, null));
             return;
         }
 
         int lvlNum = controller.getCurrentLevel().getLevelNumber();
 
         if (lvlNum == 1 && !controller.isTutSortingDone()) {
+            if (!shownAndrewIntroThisShift) {
+                if (andrewFloorState == AndrewFloorState.HIDDEN) {
+                    summonAndrewToFloor(false);
+                }
+                if (andrewFloorState != AndrewFloorState.PRESENT) {
+                    return;
+                }
+                shownAndrewIntroThisShift = true;
+                facePlayersTowardAndrew();
+                String welcomeLine = controller.isCoopMode()
+                        ? "Hey, you two must be new here! I'm Andrew, your coworker on the floor and the facility mechanic."
+                        : "Hey, you must be new here! I'm Andrew, your coworker on the floor and the facility mechanic.";
+                setAndrewReminder(
+                        "Grab trash off the belt and walk right up to drop it in the matching bin. Ask me anytime if you need a refresher!",
+                        null, Color.CYAN);
+                queueTutorialSequence(
+                        new TutorialStep(
+                                "",
+                                welcomeLine,
+                                andrewX, andrewY - 12f, 0f, 0f,
+                                null, Color.GOLD, null)
+                                .withDemo(AndrewDemoAction.WAVE, null, null, null, null),
+                        new TutorialStep(
+                                "",
+                                "Welcome to Coastal Dock MRF! Let me handle the first piece of each trash type so you can see how it works. Walk up and ask me anytime!",
+                                andrewX, andrewY - 12f, 0f, 0f,
+                                null, Color.CYAN, null)
+                                .withDemo(AndrewDemoAction.WAVE, null, null, null, null)
+                );
+                return;
+            }
+
             if (!shownForkliftTut && controller.hasAnyFullBin()) {
                 shownForkliftTut = true;
                 float fx = controller.getForkliftX() + 46f;
                 float fy = controller.getForkliftY() + 28f;
-                StorageBay readyBay = findReadyBay();
+                setAndrewReminder(
+                        "Whenever a bin reaches 4+ items, walk right up to the [#FFD93D]forklift[] and wake the driver so he hauls it out for your quota!",
+                        assets.forkliftTexture, Color.GOLD);
                 Runnable finishCheck = () -> {
                     if (shownSortingTutBins.size() >= 4) {
                         controller.setTutSortingDone(true);
                         SaveManager.save(controller);
                     }
                 };
-                if (readyBay != null) {
-                    queueTutorialSequence(new TutorialStep(
-                            "WAKE THE FORKLIFT!",
-                            "A bin has 4+ items and is ready to haul! Walk over and wake the driver so he hauls it out for your quota.",
-                            fx, fy, 118f, 88f,
-                            readyBay.getX() + 44f, readyBay.getY() + 36f,
-                            fx, fy, 118f, 88f,
-                            assets.forkliftTexture, Color.GOLD, finishCheck
-                    ));
-                } else {
-                    queueTutorialSequence(new TutorialStep(
-                            "WAKE THE FORKLIFT!",
-                            "A bin has 4+ items and is ready to haul! Walk over and wake the driver so he hauls it out for your quota.",
-                            fx, fy, 118f, 88f,
-                            assets.forkliftTexture, Color.GOLD, finishCheck
-                    ));
-                }
+                queueTutorialSequence(new TutorialStep(
+                        "",
+                        "A bin has 4+ items and is ready to haul! Walk right up to the [#FFD93D]forklift[] like this and wake the driver so he hauls it out for your quota.",
+                        fx, fy, 118f, 88f,
+                        assets.forkliftTexture, Color.GOLD, finishCheck
+                ).withDemo(AndrewDemoAction.WAKE_FORKLIFT, null, null, null, null));
+                return;
+            }
+
+            // Let the player finish sorting their guaranteed practice item before Andrew demos the next bin
+            if (playerPracticeItem != null) {
                 return;
             }
 
@@ -6585,9 +7741,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     StorageBay targetBay = findBayByType(bin);
                     float bx = (targetBay != null) ? (targetBay.getX() + 44f) : 809f;
                     float by = (targetBay != null) ? (targetBay.getY() + 36f) : 108f;
-                    Texture itemTex = assets.getItemSprite(item.getDisplayTag());
+                    String tag = item.getDisplayTag();
+                    Texture itemTex = assets.getItemSprite(tag);
                     Texture bayTex = assets.getBaySprite(bin, 0, 4);
-                    Runnable finishCheck = () -> {
+                    Runnable finishAndSpawnPractice = () -> {
+                        playerPracticeItem = controller.enqueuePriorityTutorialItem(bin);
+                        playerPracticeBin = bin;
+                        playerPracticeWaitingSpawn = true;
+                        playerPracticeWaitTimer = 0f;
                         if (shownSortingTutBins.size() >= 4 && shownForkliftTut) {
                             controller.setTutSortingDone(true);
                             SaveManager.save(controller);
@@ -6596,66 +7757,91 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
                     switch (bin) {
                         case BIODEGRADABLE -> {
-                            Color col = new Color(0.22f, 0.90f, 0.48f, 1f);
+                            Color col = getBinHighlightColor(BinType.BIODEGRADABLE);
+                            setAndrewReminder(
+                                    "Food scraps like peels and spoiled fruit belong in the green [#38E67A]Biodegradable[] bin. Walk right up to drop them in!",
+                                    bayTex, col);
                             queueTutorialSequence(
                                     new TutorialStep(
-                                            "BIODEGRADABLE WASTE",
-                                            "Food scraps like peels and spoiled fruit belong in the green Biodegradable bin.",
+                                            "",
+                                            "Food scraps like peels and spoiled fruit belong in the green [#38E67A]Biodegradable[] bin. Let me grab this one for you!",
                                             ix, iy, 50f, 50f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            itemTex, col, null),
+                                            itemTex, col, null)
+                                            .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, bin, null),
                                     new TutorialStep(
-                                            "HOW TO SORT",
-                                            "Grab trash off the belt and walk right up to a bin to drop it in. Throwing items at bins won't work!",
+                                            "",
+                                            "Walk right up to the [#38E67A]Biodegradable[] bin and drop it in like this. Throwing items at bins won't work! Now try the next one coming down the belt.",
                                             bx, by, 94f, 78f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            bayTex, col, finishCheck)
+                                            bayTex, col, finishAndSpawnPractice)
+                                            .withDemo(AndrewDemoAction.DROP_IN_BIN, null, tag, bin, null)
                             );
                         }
                         case RECYCLABLE -> {
-                            Color col = new Color(0.24f, 0.78f, 1.0f, 1f);
+                            Color col = getBinHighlightColor(BinType.RECYCLABLE);
+                            setAndrewReminder(
+                                    "Clean cans and clean plastic bottles go straight into the blue [#3DC7FF]Recyclable[] bin. Matching bins builds your streak!",
+                                    bayTex, col);
                             queueTutorialSequence(
                                     new TutorialStep(
-                                            "RECYCLABLE WASTE",
-                                            "Clean cans and clean plastic bottles go straight into the blue Recyclable bin.",
+                                            "",
+                                            "Clean cans and clean plastic bottles go straight into the blue [#3DC7FF]Recyclable[] bin. Watch me run this over!",
                                             ix, iy, 50f, 50f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            itemTex, col, null),
+                                            itemTex, col, null)
+                                            .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, bin, null),
                                     new TutorialStep(
-                                            "STREAKS & PENALTIES",
-                                            "Matching the right bin builds your streak. Dropping trash in the wrong bin costs HP and counts for 0 haul!",
+                                            "",
+                                            "Matching the [#3DC7FF]Recyclable[] bin builds your streak. Wrong bins cost HP and count for 0 haul! Try sorting the next one yourself.",
                                             bx, by, 94f, 78f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            bayTex, Color.GOLD, finishCheck)
+                                            bayTex, col, finishAndSpawnPractice)
+                                            .withDemo(AndrewDemoAction.DROP_IN_BIN, null, tag, bin, null)
                             );
                         }
                         case RESIDUAL -> {
-                            Color col = new Color(0.76f, 0.80f, 0.86f, 1f);
+                            Color col = getBinHighlightColor(BinType.RESIDUAL);
                             float incX = controller.getBeltEndX() + 24f;
                             float incY = controller.getBeltEndY() + 24f;
+                            setAndrewReminder(
+                                    "Chip wrappers and foil packaging belong in the gray [#B8C2D1]Residual[] bin. Don't let scrap fall into the [#FF7043]incinerator[]!",
+                                    bayTex, col);
                             queueTutorialSequence(
                                     new TutorialStep(
-                                            "RESIDUAL WASTE",
-                                            "Chip wrappers and foil packaging belong in the gray Residual bin.",
+                                            "",
+                                            "Chip wrappers and foil packaging belong in the gray [#B8C2D1]Residual[] bin. I'll grab this wrapper off the belt!",
                                             ix, iy, 50f, 50f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            itemTex, col, null),
+                                            itemTex, col, null)
+                                            .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, bin, null),
                                     new TutorialStep(
-                                            "WATCH THE INCINERATOR",
-                                            "Don't let scrap reach the incinerator at the end of the belt, or you'll lose 5% HP.",
+                                            "",
+                                            "Drop single use wrappers into the [#B8C2D1]Residual[] bin before the belt carries them too far. Your turn on the next one!",
+                                            bx, by, 94f, 78f,
+                                            bayTex, col, null)
+                                            .withDemo(AndrewDemoAction.DROP_IN_BIN, null, tag, bin, null),
+                                    new TutorialStep(
+                                            "",
+                                            "Watch out for this [#FF7043]incinerator[] at the end of the belt! Any scrap that falls in costs you 5% HP.",
                                             incX, incY, 82f, 74f,
-                                            assets.incineratorTexture, Color.ORANGE, finishCheck)
+                                            assets.incineratorTexture, Color.ORANGE, finishAndSpawnPractice)
+                                            .withDemo(AndrewDemoAction.INSPECT_INCINERATOR, null, null, null, null)
                             );
                         }
                         default -> {
-                            Color col = new Color(1.0f, 0.36f, 0.32f, 1f);
+                            Color col = getBinHighlightColor(BinType.HAZARDOUS);
+                            setAndrewReminder(
+                                    "Sharp or toxic items like used syringes belong in the red [#FF5C52]Hazardous[] bin. Walk right up to seal them away safely!",
+                                    bayTex, col);
                             queueTutorialSequence(
                                     new TutorialStep(
-                                            "HAZARDOUS WASTE",
-                                            "Sharp or toxic items like used syringes belong in the red Hazardous bin.",
+                                            "",
+                                            "Careful with sharp or toxic scrap like used syringes. I'll pick this up and show you where it goes.",
                                             ix, iy, 50f, 50f,
-                                            ix, iy, bx, by, 94f, 78f,
-                                            itemTex, col, finishCheck)
+                                            itemTex, col, null)
+                                            .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, bin, null),
+                                    new TutorialStep(
+                                            "",
+                                            "Safe and sealed in the red [#FF5C52]Hazardous[] bin! Now try handling the next hazardous item yourself.",
+                                            bx, by, 94f, 78f,
+                                            bayTex, col, finishAndSpawnPractice)
+                                            .withDemo(AndrewDemoAction.DROP_IN_BIN, null, tag, bin, null)
                             );
                         }
                     }
@@ -6689,70 +7875,90 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 float wx = (float) ws.getX() + 42f;
                 float wy = (float) ws.getY() + 36f;
                 BinType outBin = (unlockType == StationType.NEUTRALIZER) ? BinType.HAZARDOUS : BinType.RECYCLABLE;
-                StorageBay outBay = findBayByType(outBin);
-                float bx = (outBay != null) ? (outBay.getX() + 44f) : 809f;
-                float by = (outBay != null) ? (outBay.getY() + 36f) : 200f;
+                String tag = item.getDisplayTag();
 
                 switch (unlockType) {
-                    case DISMANTLER -> queueTutorialSequence(
-                            new TutorialStep(
-                                    "INTACT ELECTRONICS",
-                                    "Intact phones still have parts inside. Bring them to the Dismantler before sorting.",
-                                    ix, iy, 50f, 50f,
-                                    ix, iy, wx, wy, 92f, 80f,
-                                    assets.getItemSprite(item.getDisplayTag()), Color.ORANGE, null),
-                            new TutorialStep(
-                                    "NEW MACHINE: DISMANTLER",
-                                    "Load intact phones here until the bar turns green, then take the dismantled frame to the blue Recyclable bin.",
-                                    wx, wy, 92f, 80f,
-                                    wx, wy, bx, by, 94f, 78f,
-                                    assets.getStationSprite(StationType.DISMANTLER), Color.ORANGE, null),
-                            new TutorialStep(
-                                    "MACHINE TIPS",
-                                    "Hold Action to toss scrap into machines from afar! Processed scrap gives 4x haul, but wrong items damage and break the machine.",
-                                    wx, wy, 92f, 80f,
-                                    assets.getStationSprite(StationType.DISMANTLER), Color.GOLD,
-                                    () -> {
-                                        controller.setTutDismantlerDone(true);
-                                        SaveManager.save(controller);
-                                    })
-                    );
-                    case WASHER -> queueTutorialSequence(
-                            new TutorialStep(
-                                    "DIRTY & GREASY SCRAP",
-                                    "Dirty bottles and greasy pizza boxes need a wash in the Hydro-Washer before sorting.",
-                                    ix, iy, 50f, 50f,
-                                    ix, iy, wx, wy, 92f, 80f,
-                                    assets.getItemSprite(item.getDisplayTag()), Color.CYAN, null),
-                            new TutorialStep(
-                                    "NEW MACHINE: HYDRO-WASHER",
-                                    "Drop dirty bottles and greasy boxes here until the bar turns green, then drop the clean scrap in the blue Recyclable bin.",
-                                    wx, wy, 92f, 80f,
-                                    wx, wy, bx, by, 94f, 78f,
-                                    assets.getStationSprite(StationType.WASHER), Color.CYAN,
-                                    () -> {
-                                        controller.setTutWasherDone(true);
-                                        SaveManager.save(controller);
-                                    })
-                    );
-                    case NEUTRALIZER -> queueTutorialSequence(
-                            new TutorialStep(
-                                    "LIVE & LEAKING HAZARDS",
-                                    "Live batteries and leaking chemical jugs are unstable. Stabilize them in the Neutralizer first.",
-                                    ix, iy, 50f, 50f,
-                                    ix, iy, wx, wy, 92f, 80f,
-                                    assets.getItemSprite(item.getDisplayTag()), Color.GREEN, null),
-                            new TutorialStep(
-                                    "NEW MACHINE: NEUTRALIZER",
-                                    "Seal live batteries and leaking jugs here until the bar turns green, then move them to the red Hazardous bin.",
-                                    wx, wy, 92f, 80f,
-                                    wx, wy, bx, by, 94f, 78f,
-                                    assets.getStationSprite(StationType.NEUTRALIZER), Color.GREEN,
-                                    () -> {
-                                        controller.setTutNeutralizerDone(true);
-                                        SaveManager.save(controller);
-                                    })
-                    );
+                    case DISMANTLER -> {
+                        setAndrewReminder(
+                                "Load intact phones into the [#FFA633]Dismantler[] until the bar turns green, then take the frame to the blue [#3DC7FF]Recyclable[] bin for [#FFD93D]4x haul[]!",
+                                assets.getStationSprite(StationType.DISMANTLER), Color.ORANGE);
+                        queueTutorialSequence(
+                                new TutorialStep(
+                                        "",
+                                        "Intact phones still have parts inside. Let me grab this one and bring it over to the [#FFA633]Dismantler[]!",
+                                        ix, iy, 50f, 50f,
+                                        assets.getItemSprite(tag), Color.ORANGE, null)
+                                        .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, null, StationType.DISMANTLER),
+                                new TutorialStep(
+                                        "",
+                                        "I loaded it in for you! Wait until the bar turns green, then grab the dismantled frame and drop it in the blue [#3DC7FF]Recyclable[] bin.",
+                                        wx, wy, 92f, 80f,
+                                        assets.getStationSprite(StationType.DISMANTLER), Color.ORANGE, null)
+                                        .withDemo(AndrewDemoAction.LOAD_MACHINE, null, tag, outBin, StationType.DISMANTLER),
+                                new TutorialStep(
+                                        "",
+                                        "Hold Action to toss scrap into machines from afar! Processed scrap gives [#FFD93D]4x haul[], while wrong items damage and break the machine.",
+                                        wx, wy, 92f, 80f,
+                                        assets.getStationSprite(StationType.DISMANTLER), Color.GOLD,
+                                        () -> {
+                                            controller.setTutDismantlerDone(true);
+                                            SaveManager.save(controller);
+                                            playerPracticeStation = StationType.DISMANTLER;
+                                            playerPracticeBin = outBin;
+                                        })
+                                        .withDemo(AndrewDemoAction.WAVE, null, null, null, StationType.DISMANTLER)
+                        );
+                    }
+                    case WASHER -> {
+                        setAndrewReminder(
+                                "Load dirty bottles and greasy pizza boxes into the [#3DF0FF]Hydro Washer[] until the bar turns green, then drop them in the blue [#3DC7FF]Recyclable[] bin!",
+                                assets.getStationSprite(StationType.WASHER), Color.CYAN);
+                        queueTutorialSequence(
+                                new TutorialStep(
+                                        "",
+                                        "Dirty bottles and greasy pizza boxes need a wash first. I'll grab this one and bring it to the [#3DF0FF]Hydro Washer[]!",
+                                        ix, iy, 50f, 50f,
+                                        assets.getItemSprite(tag), Color.CYAN, null)
+                                        .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, null, StationType.WASHER),
+                                new TutorialStep(
+                                        "",
+                                        "Loaded right into the [#3DF0FF]Hydro Washer[]! Once the bar turns green, grab the clean scrap and drop it in the blue [#3DC7FF]Recyclable[] bin.",
+                                        wx, wy, 92f, 80f,
+                                        assets.getStationSprite(StationType.WASHER), Color.CYAN,
+                                        () -> {
+                                            controller.setTutWasherDone(true);
+                                            SaveManager.save(controller);
+                                            playerPracticeStation = StationType.WASHER;
+                                            playerPracticeBin = outBin;
+                                        })
+                                        .withDemo(AndrewDemoAction.LOAD_MACHINE, null, tag, outBin, StationType.WASHER)
+                        );
+                    }
+                    case NEUTRALIZER -> {
+                        setAndrewReminder(
+                                "Load live batteries and leaking chemical jugs into the [#42F57E]Neutralizer[] until the bar turns green, then move them to the red [#FF5C52]Hazardous[] bin!",
+                                assets.getStationSprite(StationType.NEUTRALIZER), Color.GREEN);
+                        queueTutorialSequence(
+                                new TutorialStep(
+                                        "",
+                                        "Live batteries and leaking chemical jugs are unstable! Let me grab this one and take it to the [#42F57E]Neutralizer[]!",
+                                        ix, iy, 50f, 50f,
+                                        assets.getItemSprite(tag), Color.GREEN, null)
+                                        .withDemo(AndrewDemoAction.GRAB_ITEM, item, tag, null, StationType.NEUTRALIZER),
+                                new TutorialStep(
+                                        "",
+                                        "Loaded into the [#42F57E]Neutralizer[]! Once it seals up and turns green, carry it over to the red [#FF5C52]Hazardous[] bin for [#FFD93D]4x haul[]!",
+                                        wx, wy, 92f, 80f,
+                                        assets.getStationSprite(StationType.NEUTRALIZER), Color.GREEN,
+                                        () -> {
+                                            controller.setTutNeutralizerDone(true);
+                                            SaveManager.save(controller);
+                                            playerPracticeStation = StationType.NEUTRALIZER;
+                                            playerPracticeBin = outBin;
+                                        })
+                                        .withDemo(AndrewDemoAction.LOAD_MACHINE, null, tag, outBin, StationType.NEUTRALIZER)
+                        );
+                    }
                 }
                 return;
             }
@@ -6762,32 +7968,53 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void drawTutorialHighlightsAndTrail() {
         TutorialStep step = activeTutorialStep;
         if (step != null && tutorialZoomProgress > 0.20f) {
-            float alpha = Math.min(1f, (tutorialZoomProgress - 0.20f) / 0.35f);
-            if (step.hasTrail) {
-                drawTutorialArrowTrail(step.trailStartX, step.trailStartY, step.trailEndX, step.trailEndY, step.accent, alpha);
-                if (step.targetBoxW > 1f && step.targetBoxH > 1f) {
-                    drawSelectionCorners(
-                            step.trailEndX - step.targetBoxW / 2f,
-                            step.trailEndY - step.targetBoxH / 2f,
-                            step.targetBoxW, step.targetBoxH,
-                            step.accent);
+            if (step.boxW > 1f && step.boxH > 1f) {
+                drawSelectionCorners(
+                        step.focusX - step.boxW / 2f,
+                        step.focusY - step.boxH / 2f,
+                        step.boxW, step.boxH,
+                        step.accent);
+            }
+            return;
+        }
+
+        // Player's turn arrows: guide the player from their guaranteed matching item straight to its bin!
+        if (!isStageEnded() && playerPracticeItem != null && !playerPracticeWaitingSpawn && playerPracticeBin != null) {
+            float[] itemPos = getLiveItemCenter(playerPracticeItem);
+            StorageBay targetBay = findBayByType(playerPracticeBin);
+            if (itemPos != null && targetBay != null) {
+                Color col = getBinHighlightColor(playerPracticeBin);
+                float bx = targetBay.getX() + 44f;
+                float by = targetBay.getY() + 36f;
+                drawTutorialArrowTrail(itemPos[0], itemPos[1], bx, by, col, 1f);
+                drawSelectionCorners(targetBay.getX() - 3f, targetBay.getY() - 3f, 94f, 78f, col);
+                if (controller.getPlayer().getHeldItem() != playerPracticeItem
+                        && (!controller.isCoopMode() || controller.getPlayer2().getHeldItem() != playerPracticeItem)) {
+                    drawSelectionCorners(itemPos[0] - 25f, itemPos[1] - 25f, 50f, 50f, col);
                 }
             }
-            drawSelectionCorners(
-                    step.focusX - step.boxW / 2f,
-                    step.focusY - step.boxH / 2f,
-                    step.boxW, step.boxH,
-                    step.accent);
-        } else if (lingeringTrailStep != null && tutorialTrailFadeTimer > 0f && lingeringTrailStep.hasTrail) {
-            float alpha = Math.min(1f, tutorialTrailFadeTimer / 0.65f);
-            TutorialStep ls = lingeringTrailStep;
-            drawTutorialArrowTrail(ls.trailStartX, ls.trailStartY, ls.trailEndX, ls.trailEndY, ls.accent, alpha);
-            if (ls.targetBoxW > 1f && ls.targetBoxH > 1f) {
-                drawSelectionCorners(
-                        ls.trailEndX - ls.targetBoxW / 2f,
-                        ls.trailEndY - ls.targetBoxH / 2f,
-                        ls.targetBoxW, ls.targetBoxH,
-                        new Color(ls.accent.r, ls.accent.g, ls.accent.b, alpha));
+        } else if (!isStageEnded() && playerPracticeStation != null && playerPracticeBin != null) {
+            WorkStation ws = findStationByType(playerPracticeStation);
+            StorageBay targetBay = findBayByType(playerPracticeBin);
+            if (ws != null && targetBay != null) {
+                Color col = getBinHighlightColor(playerPracticeBin);
+                float bx = targetBay.getX() + 44f;
+                float by = targetBay.getY() + 36f;
+                Player p1 = controller.getPlayer();
+                Player p2 = controller.getPlayer2();
+                if (p1.getHeldItem() != null && p1.getHeldItem().isPersonallyProcessed()) {
+                    drawTutorialArrowTrail((float) p1.getX(), (float) p1.getY() - 10f, bx, by, col, 1f);
+                    drawSelectionCorners(targetBay.getX() - 3f, targetBay.getY() - 3f, 94f, 78f, col);
+                } else if (controller.isCoopMode() && p2.getHeldItem() != null && p2.getHeldItem().isPersonallyProcessed()) {
+                    drawTutorialArrowTrail((float) p2.getX(), (float) p2.getY() - 10f, bx, by, col, 1f);
+                    drawSelectionCorners(targetBay.getX() - 3f, targetBay.getY() - 3f, 94f, 78f, col);
+                } else if (ws.isFinished()) {
+                    float wx = (float) ws.getX() + 42f;
+                    float wy = (float) ws.getY() + 36f;
+                    drawTutorialArrowTrail(wx, wy, bx, by, col, 1f);
+                    drawSelectionCorners((float) ws.getX() - 4f, (float) ws.getY() - 4f, 92f, 80f, col);
+                    drawSelectionCorners(targetBay.getX() - 3f, targetBay.getY() - 3f, 94f, 78f, col);
+                }
             }
         }
     }
@@ -6846,6 +8073,52 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 1f, 1f, deg, 0, 0, 1, 1, false, false);
     }
 
+    // Draws an unstretched 2x nearest-neighbor pixel speech tail (0: straight, 1: left, 2: right)
+    private void drawPixelSpeechTail(float baseX, float edgeY, int dirVariant, boolean pointDown,
+                                     Color fillCol, Color borderCol) {
+        if (assets.speechTailFillFrames == null || assets.speechTailBorderFrames == null) return;
+        int idx = Math.max(0, Math.min(2, dirVariant));
+        com.badlogic.gdx.graphics.g2d.TextureRegion fillReg = assets.speechTailFillFrames[idx];
+        com.badlogic.gdx.graphics.g2d.TextureRegion borderReg = assets.speechTailBorderFrames[idx];
+
+        float drawW = fillReg.getRegionWidth() * 2f;
+        float drawH = fillReg.getRegionHeight() * 2f;
+        float drawX = Math.round(baseX - drawW * 0.5f);
+        float topDownY = pointDown ? Math.round(edgeY - 3f) : Math.round(edgeY - drawH + 3f);
+        float gdxY = V_HEIGHT - topDownY - drawH;
+
+        batch.setColor(fillCol);
+        batch.draw(fillReg.getTexture(), drawX, gdxY, drawW, drawH,
+                fillReg.getRegionX(), fillReg.getRegionY(), fillReg.getRegionWidth(), fillReg.getRegionHeight(),
+                false, pointDown);
+        batch.setColor(borderCol);
+        batch.draw(borderReg.getTexture(), drawX, gdxY, drawW, drawH,
+                borderReg.getRegionX(), borderReg.getRegionY(), borderReg.getRegionWidth(), borderReg.getRegionHeight(),
+                false, pointDown);
+        batch.setColor(Color.WHITE);
+    }
+
+    private void drawAndrewDynamicSpeechTail(float boxX, float boxY, float boxW, Color panelFill, Color borderCol) {
+        if (andrewFloorState == AndrewFloorState.HIDDEN) return;
+
+        // Project Andrew's world position through the active tutorial camera zoom
+        float zt = Math.max(0f, Math.min(1f, tutorialZoomProgress));
+        float ease = zt * zt * (3f - 2f * zt);
+        float zoomScale = 1.0f + 0.85f * ease;
+        float halfVisW = (V_WIDTH / 2f) / zoomScale;
+        float halfVisH = (V_HEIGHT / 2f) / zoomScale;
+        float targetCamX = Math.max(halfVisW, Math.min(V_WIDTH - halfVisW, tutorialFocusX));
+        float targetCamY = Math.max(halfVisH, Math.min(V_HEIGHT - halfVisH, (V_HEIGHT - tutorialFocusY) - 48f));
+        float curCamX = (V_WIDTH / 2f) + (targetCamX - V_WIDTH / 2f) * ease;
+        float curCamY = (V_HEIGHT / 2f) + (targetCamY - V_HEIGHT / 2f) * ease;
+
+        float spkX = (V_WIDTH / 2f) + (andrewX - curCamX) * zoomScale;
+        float baseX = Math.max(boxX + 34f, Math.min(boxX + boxW - 34f, spkX));
+        int variant = (spkX < baseX - 10f) ? 1 : ((spkX > baseX + 10f) ? 2 : 0);
+
+        drawPixelSpeechTail(baseX, boxY, variant, false, panelFill, borderCol);
+    }
+
     private void renderTutorialDialogueBox() {
         TutorialStep step = activeTutorialStep;
         if (step == null) return;
@@ -6860,17 +8133,19 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         float boxX = (V_WIDTH - boxW) / 2f;
         float boxY = 380f;
 
-        drawArcadePanel(boxX, boxY, boxW, boxH,
-                new Color(0.07f, 0.11f, 0.17f, 0.96f * fade),
-                new Color(step.accent.r, step.accent.g, step.accent.b, fade));
+        Color panelFill = new Color(0.07f, 0.11f, 0.17f, 0.96f * fade);
+        Color borderCol = new Color(step.accent.r, step.accent.g, step.accent.b, fade);
+        drawArcadePanel(boxX, boxY, boxW, boxH, panelFill, borderCol);
+        drawAndrewDynamicSpeechTail(boxX, boxY, boxW, panelFill, borderCol);
 
-        float iconFrame = 78f;
-        float ix = boxX + 16f;
-        float iy = boxY + (boxH - iconFrame) / 2f;
-        drawArcadePanel(ix, iy, iconFrame, iconFrame,
-                new Color(0.11f, 0.16f, 0.23f, 0.98f * fade),
-                new Color(step.accent.r, step.accent.g, step.accent.b, 0.85f * fade));
+        float textX;
         if (step.icon != null) {
+            float iconFrame = 78f;
+            float ix = boxX + 16f;
+            float iy = boxY + (boxH - iconFrame) / 2f;
+            drawArcadePanel(ix, iy, iconFrame, iconFrame,
+                    new Color(0.11f, 0.16f, 0.23f, 0.98f * fade),
+                    new Color(step.accent.r, step.accent.g, step.accent.b, 0.85f * fade));
             float maxDim = 56f;
             float iw = step.icon.getWidth();
             float ih = step.icon.getHeight();
@@ -6879,21 +8154,40 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             float dh = ih * sc;
             drawSpriteTopDown(step.icon, ix + (iconFrame - dw) / 2f, iy + (iconFrame - dh) / 2f,
                     dw, dh, new Color(1f, 1f, 1f, fade), false);
+            textX = ix + iconFrame + 16f;
+        } else {
+            textX = boxX + 20f;
         }
 
-        float textX = ix + iconFrame + 16f;
-        float textW = boxW - (textX - boxX) - 18f;
+        float textW = boxW - (textX - boxX) - 20f;
 
-        assets.fontMedium.setColor(step.accent.r, step.accent.g, step.accent.b, fade);
-        assets.fontMedium.draw(batch, step.topic, textX, V_HEIGHT - (boxY + 14f));
+        drawBox(textX, boxY + 13f, 66f, 17f, new Color(0.18f, 0.24f, 0.34f, 0.96f * fade), new Color(1.0f, 0.84f, 0.24f, fade));
+        assets.fontSmall.getData().setScale(0.84f);
+        drawCenteredText(assets.fontSmall, "ANDREW", textX + 33f, boxY + 21.5f, new Color(1.0f, 0.88f, 0.28f, fade));
+        assets.fontSmall.getData().setScale(1.0f);
 
-        int shown = Math.max(0, Math.min(step.body.length(), (int) tutorialRevealChars));
-        String visibleBody = step.body.substring(0, shown);
-        assets.fontSmall.setColor(0.95f, 0.97f, 1f, fade);
-        assets.fontSmall.draw(batch, visibleBody, textX, V_HEIGHT - (boxY + 42f),
-                textW, com.badlogic.gdx.utils.Align.left, true);
+        int totalVisible = countVisibleMarkupChars(step.body);
+        int shown = Math.max(0, Math.min(totalVisible, (int) tutorialRevealChars));
+        if (step.demoAction == AndrewDemoAction.WAKE_FORKLIFT_SHOUT) {
+            float jitterX = (countdownShake > 0.5f) ? (float) ((Math.random() - 0.5) * 6.0) : 0f;
+            float jitterY = (countdownShake > 0.5f) ? (float) ((Math.random() - 0.5) * 6.0) : 0f;
+            assets.fontLarge.getData().setScale(3.15f);
+            drawCenteredText(assets.fontLarge, "WAKE UP!",
+                    textX + textW * 0.5f + jitterX,
+                    boxY + 68f + jitterY,
+                    new Color(1.0f, 0.84f, 0.16f, fade));
+            assets.fontLarge.getData().setScale(2.0f);
+            shown = totalVisible;
+        } else {
+            String visibleBody = sliceMarkupText(step.body, shown);
+            assets.fontSmall.getData().markupEnabled = true;
+            assets.fontSmall.setColor(0.95f, 0.97f, 1f, fade);
+            assets.fontSmall.draw(batch, visibleBody, textX, V_HEIGHT - (boxY + 40f),
+                    textW, com.badlogic.gdx.utils.Align.left, true);
+            assets.fontSmall.getData().markupEnabled = false;
+        }
 
-        boolean doneTyping = shown >= step.body.length();
+        boolean doneTyping = shown >= totalVisible;
         if (doneTyping && tutorialInputLock <= 0f) {
             float blink = 0.55f + 0.45f * (float) Math.sin(menuAnimTick * 0.9f);
             String prompt = "[Continue]";
@@ -6912,6 +8206,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         shopGuideArrowActive = triggerShopGuide;
         shopGuideRevealChars = 0f;
         shopGuideInputLock = triggerShopGuide ? 0.28f : 0f;
+        shopGuideAndrewX = -65f;
+        shopGuideAndrewWalk = 0f;
+        shopGuideAndrewFacing = Direction.RIGHT;
         if (triggerShopGuide) {
             playSfx(assets.sfxClick, 1.15f);
         }
@@ -6923,8 +8220,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
     private void advanceShopGuideDialogue() {
         if (!shopGuideDialogueOpen || shopGuideInputLock > 0f) return;
-        if (shopGuideRevealChars < SHOP_GUIDE_BODY.length()) {
-            shopGuideRevealChars = SHOP_GUIDE_BODY.length();
+        int totalVisible = countVisibleMarkupChars(SHOP_GUIDE_BODY);
+        if (shopGuideRevealChars < totalVisible) {
+            shopGuideRevealChars = totalVisible;
             playSfx(assets.sfxClick, 1.05f);
             return;
         }
@@ -6939,14 +8237,27 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     }
 
     private void renderShopGuideOverlay() {
-        if (!shopGuideDialogueOpen && !shopGuideArrowActive) return;
+        if (!shopGuideDialogueOpen && !shopGuideArrowActive && shopGuideAndrewX <= -64f) return;
 
         Color accent = Color.GOLD;
         float bob = (float) Math.sin(menuAnimTick * 0.95f) * 5f;
         float shopCx = btnPostShop.x + btnPostShop.width / 2f;
 
-        drawSelectionCorners(btnPostShop.x - 4f, btnPostShop.y - 4f,
-                btnPostShop.width + 8f, btnPostShop.height + 8f, accent);
+        if (shopGuideDialogueOpen || shopGuideArrowActive) {
+            drawSelectionCorners(btnPostShop.x - 4f, btnPostShop.y - 4f,
+                    btnPostShop.width + 8f, btnPostShop.height + 8f, accent);
+        }
+
+        int shopBodyVisibleLen = countVisibleMarkupChars(SHOP_GUIDE_BODY);
+
+        // Enlarged Andrew sprite stepping in from the left edge of the screen
+        if (shopGuideAndrewX > -60f) {
+            boolean typing = shopGuideDialogueOpen && shopGuideRevealChars < shopBodyVisibleLen;
+            float talkBob = (typing && shopGuideAndrewFacing == Direction.DOWN)
+                    ? (float) Math.abs(Math.sin(menuAnimTick * 1.6f)) * 2.5f : 0f;
+            drawPlayerAvatar(andrewNpc, shopGuideAndrewX, 292f, 2.35f,
+                    shopGuideAndrewWalk, shopGuideAndrewFacing, talkBob, false, 0.85f);
+        }
 
         if (shopGuideDialogueOpen) {
             drawTutorialChevron(shopCx, btnPostShop.y + btnPostShop.height + 10f + bob, 90f, accent, 1f);
@@ -6957,8 +8268,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             float boxX = (V_WIDTH - boxW) / 2f;
             float boxY = 392f;
 
-            drawArcadePanel(boxX, boxY, boxW, boxH,
-                    new Color(0.07f, 0.11f, 0.17f, 0.97f), accent);
+            Color boxBg = new Color(0.07f, 0.11f, 0.17f, 0.97f);
+            drawArcadePanel(boxX, boxY, boxW, boxH, boxBg, accent);
+            drawPixelSpeechTail(boxX + 34f, boxY, 1, false, boxBg, accent);
 
             float iconFrame = 74f;
             float ix = boxX + 16f;
@@ -6970,18 +8282,22 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     50f, 50f, Color.WHITE, false);
 
             float textX = ix + iconFrame + 16f;
-            float textW = boxW - (textX - boxX) - 18f;
+            float textW = boxW - (textX - boxX) - 20f;
 
-            assets.fontMedium.setColor(accent);
-            assets.fontMedium.draw(batch, SHOP_GUIDE_TOPIC, textX, V_HEIGHT - (boxY + 14f));
+            drawBox(textX, boxY + 13f, 66f, 17f, new Color(0.18f, 0.24f, 0.34f, 0.96f), Color.GOLD);
+            assets.fontSmall.getData().setScale(0.84f);
+            drawCenteredText(assets.fontSmall, "ANDREW", textX + 33f, boxY + 21.5f, Color.GOLD);
+            assets.fontSmall.getData().setScale(1.0f);
 
-            int shown = Math.max(0, Math.min(SHOP_GUIDE_BODY.length(), (int) shopGuideRevealChars));
-            String visibleBody = SHOP_GUIDE_BODY.substring(0, shown);
+            int shown = Math.max(0, Math.min(shopBodyVisibleLen, (int) shopGuideRevealChars));
+            String visibleBody = sliceMarkupText(SHOP_GUIDE_BODY, shown);
+            assets.fontSmall.getData().markupEnabled = true;
             assets.fontSmall.setColor(0.95f, 0.97f, 1f, 1f);
-            assets.fontSmall.draw(batch, visibleBody, textX, V_HEIGHT - (boxY + 42f),
+            assets.fontSmall.draw(batch, visibleBody, textX, V_HEIGHT - (boxY + 40f),
                     textW, com.badlogic.gdx.utils.Align.left, true);
+            assets.fontSmall.getData().markupEnabled = false;
 
-            if (shown >= SHOP_GUIDE_BODY.length() && shopGuideInputLock <= 0f) {
+            if (shown >= shopBodyVisibleLen && shopGuideInputLock <= 0f) {
                 float blink = 0.55f + 0.45f * (float) Math.sin(menuAnimTick * 0.9f);
                 String prompt = "[Continue]";
                 glyphLayout.setText(assets.fontSmall, prompt);
@@ -7036,12 +8352,59 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
+    private void drawPlayerDashIndicator(Player p, int idx) {
+        if (p == null) return;
+        boolean ready = p.isDashReady();
+        float flash = dashReadyFlashTimer[idx];
+        if (ready && flash <= 0f) return;
+
+        float barW = 42f;
+        float barH = 9f;
+        float x = (float) p.getX() - barW / 2f;
+        float y = (float) p.getY() + 21f;
+        float gdxY = V_HEIGHT - y - barH;
+
+        float alpha = ready ? Math.min(1f, flash / 0.22f) : 0.96f;
+        float ratio = ready ? 1f : Math.max(0f, Math.min(1f, p.getDashCooldownRatio()));
+
+        batch.setColor(1f, 1f, 1f, alpha);
+        assets.uiBarFramePatch.draw(batch, x, gdxY, barW, barH);
+
+        Color fillCol;
+        if (ready) {
+            float pop = Math.min(1f, flash / 0.42f);
+            fillCol = new Color(0.35f + 0.65f * pop, 1.0f, 0.72f + 0.28f * pop, alpha);
+        } else if (p.isDashing()) {
+            fillCol = new Color(0.85f, 0.98f, 1.0f, alpha);
+        } else {
+            fillCol = new Color(0.20f, 0.84f, 1.0f, alpha);
+        }
+
+        float fillW = (barW - 4f) * ratio;
+        if (fillW > 1.5f) {
+            batch.setColor(fillCol);
+            assets.uiBarFillPatch.draw(batch, x + 2f, gdxY + 2f, fillW, barH - 4f);
+        }
+
+        if (ready && flash > 0.18f) {
+            float ringT = 1f - ((flash - 0.18f) / 0.24f);
+            float pad = 1f + ringT * 4f;
+            batch.setColor(0.55f, 1.0f, 0.85f, (1f - ringT) * 0.85f);
+            assets.uiBarFramePatch.draw(batch, x - pad, gdxY - pad, barW + pad * 2f, barH + pad * 2f);
+        }
+
+        batch.setColor(Color.WHITE);
+    }
+
     private void drawPlayerAimIndicator(Player p, int idx) {
         if (p == null || p.getHeldItem() == null) return;
         boolean nearBin = controller.getNearbyBay(p, 96) != null;
         if (nearBin) return;
         WorkStation directWs = controller.getNearbyStation(p, 92);
-        boolean directStationPlace = directWs != null && directWs.isEmpty() && !directWs.isBroken();
+        boolean canSwapStation = directWs != null && directWs.isReadyToSwap()
+                && p.getHeldItem().getRequiredStation() != null;
+        boolean directStationPlace = directWs != null && !directWs.isBroken()
+                && (directWs.isEmpty() || canSwapStation);
         boolean activeThrowCharge = chargingThrow[idx] && throwHoldTimer[idx] >= THROW_HOLD_DELAY;
         if (!activeThrowCharge && directStationPlace) return;
 
@@ -7704,6 +9067,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                     }
                     prevWalkCos[i] = curCos;
                 }
+                boolean dashReadyNow = actor.isDashReady();
+                if (dashReadyNow && !prevDashReady[i]) {
+                    dashReadyFlashTimer[i] = 0.42f;
+                }
+                prevDashReady[i] = dashReadyNow;
+                if (dashReadyFlashTimer[i] > 0f) {
+                    dashReadyFlashTimer[i] = Math.max(0f, dashReadyFlashTimer[i] - dt);
+                }
                 prevPlayerDashing[i] = dashing;
             }
 
@@ -8023,6 +9394,59 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
     }
 
+    private com.badlogic.gdx.graphics.glutils.ShaderProgram createPipeCutoutShader() {
+        String vert = """
+                attribute vec4 a_position;
+                attribute vec4 a_color;
+                attribute vec2 a_texCoord0;
+                uniform mat4 u_projTrans;
+                varying vec4 v_color;
+                varying vec2 v_texCoords;
+                varying vec2 v_worldPos;
+                void main() {
+                    v_color = a_color;
+                    v_color.a = v_color.a * (255.0 / 254.0);
+                    v_texCoords = a_texCoord0;
+                    v_worldPos = a_position.xy;
+                    gl_Position = u_projTrans * a_position;
+                }
+                """;
+        String frag = """
+                #ifdef GL_ES
+                #define LOWP lowp
+                precision mediump float;
+                #else
+                #define LOWP
+                #endif
+                varying LOWP vec4 v_color;
+                varying vec2 v_texCoords;
+                varying vec2 v_worldPos;
+                uniform sampler2D u_texture;
+                uniform vec2 u_p1Pos;
+                uniform vec2 u_p2Pos;
+                uniform float u_hasP2;
+                uniform float u_innerR;
+                uniform float u_outerR;
+                uniform float u_minAlpha;
+                void main() {
+                    vec4 texCol = v_color * texture2D(u_texture, v_texCoords);
+                    float d = distance(v_worldPos, u_p1Pos);
+                    if (u_hasP2 > 0.5) {
+                        d = min(d, distance(v_worldPos, u_p2Pos));
+                    }
+                    float fade = mix(u_minAlpha, 1.0, smoothstep(u_innerR, u_outerR, d));
+                    gl_FragColor = vec4(texCol.rgb, texCol.a * fade);
+                }
+                """;
+        com.badlogic.gdx.graphics.glutils.ShaderProgram shader =
+                new com.badlogic.gdx.graphics.glutils.ShaderProgram(vert, frag);
+        if (!shader.isCompiled()) {
+            shader.dispose();
+            return null;
+        }
+        return shader;
+    }
+
     private void drawIncineratorRoofVents() {
         int sx = controller.getBeltStartX();
         int sy = controller.getBeltStartY();
@@ -8030,6 +9454,23 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         int ey = controller.getBeltEndY();
         float incX = ex - 14;
         float incY = ey - 10;
+
+        float pipeCenterX = sx + 23;
+        float nozzleBottomY = Math.max(18, sy - 22);
+        drawBox(pipeCenterX - 20, sy + 6, 40, 12, new Color(0f, 0f, 0f, 0.38f), Color.CLEAR);
+
+        boolean useCutout = (pipeCutoutShader != null);
+        if (useCutout) {
+            Player p1 = controller.getPlayer();
+            Player p2 = controller.getPlayer2();
+            batch.setShader(pipeCutoutShader);
+            pipeCutoutShader.setUniformf("u_p1Pos", (float) p1.getX(), V_HEIGHT - ((float) p1.getY() - 10f));
+            pipeCutoutShader.setUniformf("u_p2Pos", (float) p2.getX(), V_HEIGHT - ((float) p2.getY() - 10f));
+            pipeCutoutShader.setUniformf("u_hasP2", controller.isCoopMode() ? 1f : 0f);
+            pipeCutoutShader.setUniformf("u_innerR", 46f);
+            pipeCutoutShader.setUniformf("u_outerR", 122f);
+            pipeCutoutShader.setUniformf("u_minAlpha", 0.14f);
+        }
 
         if (incY > 0) {
             Texture ventTex = assets.ventPipeTexture;
@@ -8048,10 +9489,6 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             }
         }
 
-        float pipeCenterX = sx + 23;
-        float nozzleBottomY = Math.max(18, sy - 22);
-        drawBox(pipeCenterX - 20, sy + 6, 40, 12, new Color(0f, 0f, 0f, 0.38f), Color.CLEAR);
-
         if (nozzleBottomY > 14) {
             Texture pipeTex = assets.intakePipeTexture;
             float pipeTileH = Math.max(8f, 40f * pipeTex.getHeight() / Math.max(1f, pipeTex.getWidth()));
@@ -8059,6 +9496,10 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         }
 
         drawSpriteTopDown(assets.intakeNozzleTexture, pipeCenterX - 26f, nozzleBottomY - 18f, 52f, 20f, Color.WHITE, false);
+
+        if (useCutout) {
+            batch.setShader(null);
+        }
     }
 
     private void drawTiledPipeVertical(Texture tex, float topDownX, float topDownY, float w, float h, float tileH) {
@@ -8104,12 +9545,14 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         float fx = controller.getForkliftX() - 18;
         float fy = controller.getForkliftY() - 24;
         boolean busy = controller.isForkliftBusy();
-        boolean nearFk = !busy && !isStageEnded()
+        boolean driverAwake = busy || forkliftForceAwakeVisual;
+        boolean wheelsMoving = busy && forkliftActuallyMoving && !isGameplayPausedByTransition();
+        boolean nearFk = !driverAwake && !isStageEnded()
                 && (controller.isNearForklift(controller.getPlayer(), 96)
                 || (controller.isCoopMode() && controller.isNearForklift(controller.getPlayer2(), 96)));
 
-        float vehicleBob = busy ? (float) (Math.sin(menuAnimTick * 2.4f) * 1.5f) : 0f;
-        float driverBob  = busy ? vehicleBob : (float) (Math.sin(menuAnimTick * 0.45f) * 1.5f);
+        float vehicleBob = wheelsMoving ? (float) (Math.sin(menuAnimTick * 2.4f) * 1.5f) : 0f;
+        float driverBob  = driverAwake ? vehicleBob : (float) (Math.sin(menuAnimTick * 0.45f) * 1.5f);
         boolean flipX = controller.isForkliftFacingLeft();
 
         // Clean dark tire shadow (driver outline handles the interaction highlight)
@@ -8118,7 +9561,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawSpriteTopDown(assets.mapPathBrushTexture, shadowX, shadowY, 104f, 14f, new Color(0f, 0f, 0f, 0.42f), false);
 
         float npcX = flipX ? (fx + 84f) : (fx + 54f);
-        float npcY = fy + 48f + driverBob + (busy ? 0f : 3f); // Only the sleeping driver breathes while parked!
+        float npcY = fy + 48f + driverBob + (driverAwake ? 0f : 3f); // Only the sleeping driver breathes while parked!
         float driverSize = 64f;
         float driverX0 = npcX - driverSize * 0.5f;
         float driverTopY = npcY - 32f;
@@ -8134,12 +9577,12 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
 
         drawPlayerLayer(assets.driverBody[1], driverX0, driverTopY, driverSize, Color.WHITE, flipX);
         drawPlayerLayer(assets.driverHat[1],  driverX0, driverTopY, driverSize, Color.WHITE, flipX);
-        drawPlayerLayer(busy ? assets.driverEyesOpen[1] : assets.driverEyesSleep[1],
+        drawPlayerLayer(driverAwake ? assets.driverEyesOpen[1] : assets.driverEyesSleep[1],
                 driverX0, driverTopY, driverSize, Color.WHITE, flipX);
 
         Texture fkTex = assets.forkliftTexture;
-        if (busy && assets.forkliftMoveFrames != null) {
-            int fIdx = ((int) (menuAnimTick * 1.4f)) % assets.forkliftMoveFrames.length;
+        if (wheelsMoving && assets.forkliftMoveFrames != null) {
+            int fIdx = ((int) forkliftWheelPhase) % assets.forkliftMoveFrames.length;
             if (assets.forkliftMoveFrames[fIdx] != null) {
                 fkTex = assets.forkliftMoveFrames[fIdx];
             }
@@ -8150,7 +9593,7 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
                 0, 0, fkTex.getWidth(), fkTex.getHeight(), flipX, false);
 
         // Floating "Zzz" Sleep Bubbles Above the Forklift Driver When Idle!
-        if (!busy) {
+        if (!driverAwake) {
             for (int z = 0; z < 3; z++) {
                 float phase = (menuAnimTick * 0.12f + z * 0.33f) % 1.0f;
                 float zx = npcX + 10 + phase * 18f + (float) Math.sin(phase * 6.28f) * 4f;
@@ -8210,6 +9653,11 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
     private void drawProximityIndicators() {
         if (isStageEnded()) return;
         Player p1 = controller.getPlayer();
+
+        if (p1.getHeldItem() == null && isNearAndrew(p1, 76f) && canReplayTutorialWithAndrew()) {
+            drawFloatingIndicatorBadge(andrewX, andrewY - 46f, "Ask Andrew", Color.GOLD);
+            return;
+        }
 
         if (highlightedItemP1 != null) {
             float itemY = (float) highlightedItemP1.getY() - (highlightedItemP1.getSpawnDropTimer() * 2.2f);
@@ -8565,7 +10013,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         float smoothUpWave = 0.5f + 0.5f * (float) Math.cos(cycleTick * 2.0f);
         float hairBob      = activelyWalking ? (smoothUpWave * 2.0f * scale) : 0f;
         float speedFactor;
-        if (screenState == ScreenState.PLAYING || screenState == ScreenState.WORLD_MAP) {
+        if (p == andrewNpc) {
+            speedFactor = activelyWalking ? 0.85f : 0f;
+        } else if (screenState == ScreenState.PLAYING || screenState == ScreenState.WORLD_MAP) {
             int pIdx = (p == controller.getPlayer2()) ? 1 : 0;
             speedFactor = playerMoveSpeedFactor[pIdx];
         } else {
@@ -8614,14 +10064,18 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         // Native pixels to clip from the original 32x32 top edge (extra headroom above it is clipped automatically)
         float hairClipPx = (hatStyle >= 0 && hatStyle <= 3) ? 8f : 0f;
 
-        boolean usesWideHat = (hairStyle >= 1 && hairStyle <= 6);
+        boolean useAndrewHair = cos.isAndrewHairOverride() && assets.andrewHairFront != null;
+        boolean usesWideHat = !useAndrewHair && (hairStyle >= 1 && hairStyle <= 6);
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairBackSheet = useAndrewHair
+                ? assets.andrewHairBack
+                : ((hairStyle >= 0 && hairStyle < assets.playerHairBack.length) ? assets.playerHairBack[hairStyle] : null);
 
-        if (row != 2 && hairStyle < assets.playerHairBack.length && assets.playerHairBack[hairStyle] != null) {
+        if (row != 2 && hairBackSheet != null) {
             float frontDownBob = activelyWalking ? ((1f - smoothUpWave) * 2.0f * scale) : 0f;
             float hairY = (row == 0) ? (bodyY + frontDownBob) : (bodyY - hairBob);
-            drawPlayerLayer(assets.playerHairBack[hairStyle][row], x0, hairY, size, hairCol, flipX, 0f,
+            drawPlayerLayer(hairBackSheet[row], x0, hairY, size, hairCol, flipX, 0f,
                     sideHairTilt, 9f, 8f);
-            if (hairStyle == 3 && row == 1 && assets.playerPonytailTie != null) {
+            if (!useAndrewHair && hairStyle == 3 && row == 1 && assets.playerPonytailTie != null) {
                 drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }
@@ -8666,13 +10120,17 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
         drawPlayerLayer(assets.playerBody[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
         drawPlayerLayer(assets.playerHead[bodyIdx][row], x0, bodyY, size, skinCol, flipX);
 
-        boolean usePonytailHatHair = (hairStyle == 3 && hatStyle >= 0 && hatStyle <= 3);
-        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairDetailSheet = (usePonytailHatHair && assets.playerPonytailHatDetail != null)
+        boolean usePonytailHatHair = !useAndrewHair && (hairStyle == 3 && hatStyle >= 0 && hatStyle <= 3);
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairDetailSheet = useAndrewHair
+                ? assets.andrewHairDetail
+                : ((usePonytailHatHair && assets.playerPonytailHatDetail != null)
                 ? assets.playerPonytailHatDetail
-                : ((hairStyle >= 0 && hairStyle < assets.playerHairDetail.length) ? assets.playerHairDetail[hairStyle] : null);
-        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairFrontSheet = (usePonytailHatHair && assets.playerPonytailHatFront != null)
+                : ((hairStyle >= 0 && hairStyle < assets.playerHairDetail.length) ? assets.playerHairDetail[hairStyle] : null));
+        com.badlogic.gdx.graphics.g2d.TextureRegion[] hairFrontSheet = useAndrewHair
+                ? assets.andrewHairFront
+                : ((usePonytailHatHair && assets.playerPonytailHatFront != null)
                 ? assets.playerPonytailHatFront
-                : ((hairStyle >= 0 && hairStyle < assets.playerHairFront.length) ? assets.playerHairFront[hairStyle] : null);
+                : ((hairStyle >= 0 && hairStyle < assets.playerHairFront.length) ? assets.playerHairFront[hairStyle] : null));
 
         if (row != 2 && hairDetailSheet != null) {
             drawPlayerLayer(hairDetailSheet[row], x0, bodyY, size, skinShade, flipX, hairClipPx);
@@ -8711,16 +10169,16 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             drawPlayerLayer(hatSheet[row], x0, bodyY, size, hatCol, flipX);
         }
 
-        if (row == 2 && hairStyle >= 0 && hairStyle < assets.playerHairBack.length && assets.playerHairBack[hairStyle] != null) {
-            drawPlayerLayer(assets.playerHairBack[hairStyle][row], x0, bodyY - hairBob, size, hairCol, flipX, 0f);
-            if (hairStyle == 3 && assets.playerPonytailTie != null) {
+        if (row == 2 && hairBackSheet != null) {
+            drawPlayerLayer(hairBackSheet[row], x0, bodyY - hairBob, size, hairCol, flipX, 0f);
+            if (!useAndrewHair && hairStyle == 3 && assets.playerPonytailTie != null) {
                 drawPlayerLayer(assets.playerPonytailTie[row], x0, bodyY, size, Color.WHITE, flipX);
             }
         }
 
         // 9. Eyes & Facial Features (above hair & hats)
         if (row != 2) {
-            float blinkOffset = (p == controller.getPlayer2()) ? 14.5f : 0f;
+            float blinkOffset = (p == controller.getPlayer2()) ? 14.5f : (p == andrewNpc ? 22.0f : 0f);
             boolean blinking = ((menuAnimTick + blinkOffset) % 36.0f) > 34.4f;
             if (blinking) {
                 drawPlayerLayer(assets.playerEyesBlink[bodyIdx][row], x0, bodyY, size, Color.WHITE, flipX);
@@ -9455,6 +10913,9 @@ public class ScrapyardGdxGame extends ApplicationAdapter {
             controls.setAudioVolumes(bgmVolume, sfxVolume);
             controls.save();
             controls.dispose();
+        }
+        if (pipeCutoutShader != null) {
+            pipeCutoutShader.dispose();
         }
         batch.dispose();
         assets.dispose();
