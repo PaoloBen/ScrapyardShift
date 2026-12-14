@@ -39,3 +39,6 @@ scrapyard_last_slot.properties
 scrapyard_save.properties
 scrapyard_controls.properties
 *.scysave
+
+# Standalone Packaged Builds
+release/
