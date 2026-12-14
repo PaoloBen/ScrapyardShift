@@ -90,6 +90,12 @@ public class SaveManager {
         props.setProperty("bootsLevel", String.valueOf(Math.max(shop.getBootsLevel(), shop.getPurchasedBootsLevel())));
         props.setProperty("stationLevel", String.valueOf(Math.max(shop.getStationLevel(), shop.getPurchasedStationLevel())));
         props.setProperty("hopperLevel", String.valueOf(Math.max(shop.getHopperLevel(), shop.getPurchasedHopperLevel())));
+        StringBuilder loadoutCsv = new StringBuilder();
+        for (model.item.PowerUpType pt : shop.getQueuedLoadoutPowerUps()) {
+            if (loadoutCsv.length() > 0) loadoutCsv.append(",");
+            loadoutCsv.append(pt.name());
+        }
+        props.setProperty("queuedLoadoutPowerUp", loadoutCsv.toString());
 
         saveCosmeticsProps(props, "", cos);
 
@@ -108,6 +114,12 @@ public class SaveManager {
         props.setProperty("tutNeutralizerDone", String.valueOf(controller.isTutNeutralizerDone()));
         props.setProperty("tutSpeedUpDone",     String.valueOf(controller.isTutSpeedUpDone()));
         props.setProperty("tutShopDone",        String.valueOf(controller.isTutShopDone()));
+        props.setProperty("tutShopPowerUpDone", String.valueOf(controller.isTutShopPowerUpDone()));
+        props.setProperty("tutEndlessDone",     String.valueOf(controller.isTutEndlessDone()));
+        props.setProperty("campaignCompleted",  String.valueOf(controller.isCampaignCompleted()));
+        props.setProperty("bestEndlessScore",   String.valueOf(controller.getBestEndlessScore()));
+        props.setProperty("bestEndlessHaul",    String.valueOf(controller.getBestEndlessHaul()));
+        props.setProperty("bestEndlessWave",    String.valueOf(controller.getBestEndlessWave()));
 
         String existingLink = readLinkedFilePath(activeSlot);
         if (existingLink != null && !existingLink.isEmpty()) {
@@ -185,6 +197,18 @@ public class SaveManager {
             int station = Integer.parseInt(props.getProperty("stationLevel", "0"));
             int hopper = Integer.parseInt(props.getProperty("hopperLevel", "0"));
             shop.applySavedLevels(boots, station, hopper, p, controller.getBays());
+            String savedLoadout = props.getProperty("queuedLoadoutPowerUp", "").trim();
+            java.util.List<model.item.PowerUpType> loadedPowerUps = new java.util.ArrayList<>();
+            if (!savedLoadout.isEmpty()) {
+                for (String token : savedLoadout.split(",")) {
+                    String clean = token.trim();
+                    if (clean.isEmpty()) continue;
+                    try {
+                        loadedPowerUps.add(model.item.PowerUpType.valueOf(clean));
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            }
+            shop.setQueuedLoadoutPowerUps(loadedPowerUps);
 
             loadCosmeticsProps(props, "", cos, 0, 0, 2, 4, 0, 0);
             loadCosmeticsProps(props, "p2_", controller.getPlayer2().getCosmetics(), 1, 1, 2, 4, 1, 3);
@@ -199,6 +223,12 @@ public class SaveManager {
             controller.setTutNeutralizerDone(Boolean.parseBoolean(props.getProperty("tutNeutralizerDone", String.valueOf(effMax >= model.level.FacilityLevel.NEUTRALIZER_UNLOCK_LEVEL))));
             controller.setTutSpeedUpDone(Boolean.parseBoolean(props.getProperty("tutSpeedUpDone", String.valueOf(effMax >= 1))));
             controller.setTutShopDone(Boolean.parseBoolean(props.getProperty("tutShopDone", String.valueOf(effMax >= 2))));
+            controller.setTutShopPowerUpDone(Boolean.parseBoolean(props.getProperty("tutShopPowerUpDone", "false")));
+            controller.setTutEndlessDone(Boolean.parseBoolean(props.getProperty("tutEndlessDone", "false")));
+            controller.setCampaignCompleted(Boolean.parseBoolean(props.getProperty("campaignCompleted", "false")));
+            controller.setBestEndlessScore(Integer.parseInt(props.getProperty("bestEndlessScore", "0")));
+            controller.setBestEndlessHaul(Integer.parseInt(props.getProperty("bestEndlessHaul", "0")));
+            controller.setBestEndlessWave(Integer.parseInt(props.getProperty("bestEndlessWave", "0")));
             writeLastSlot(activeSlot);
             return true;
         } catch (Exception e) {
@@ -323,9 +353,14 @@ public class SaveManager {
             int score = Integer.parseInt(props.getProperty("score", "0"));
             int credits = Integer.parseInt(props.getProperty("credits", "0"));
             int botLv = Integer.parseInt(props.getProperty("botLevel", "0"));
-            String botPart = (botLv > 0) ? ("  |  Bot Lv." + botLv) : "";
-            return String.format(java.util.Locale.US, "SAVE %d  --  Facility %d/20  |  Score: %,d  |  $%,d%s",
-                    slot, unlocked, score, credits, botPart);
+            boolean cleared = Boolean.parseBoolean(props.getProperty("campaignCompleted", "false"));
+            int bestEndless = Integer.parseInt(props.getProperty("bestEndlessScore", "0"));
+            String clearTag = cleared ? " [MASTER]" : "";
+            String extraPart = (bestEndless > 0)
+                    ? String.format(java.util.Locale.US, "  |  Endless: %,d", bestEndless)
+                    : ((botLv > 0) ? ("  |  Bot Lv." + botLv) : "");
+            return String.format(java.util.Locale.US, "SAVE %d%s  --  Facility %d/20  |  Score: %,d  |  $%,d%s",
+                    slot, clearTag, unlocked, score, credits, extraPart);
         } catch (Exception e) {
             return "SAVE " + slot + "  --  [ CORRUPTED ]";
         }

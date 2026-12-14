@@ -21,8 +21,11 @@ public class GdxLauncher {
         config.useVsync(true);
 
         try {
-            File iconFile = new File("src/assets/app_icon.png");
-            if (!iconFile.exists()) {
+            File devIcon = new File("src/assets/app_icon.png");
+            File distIcon = new File("assets/app_icon.png");
+            File iconFile = devIcon.exists() ? devIcon : (distIcon.exists() ? distIcon : null);
+            if (iconFile == null) {
+                iconFile = new File("src").exists() ? devIcon : distIcon;
                 iconFile.getParentFile().mkdirs();
                 Pixmap pm = PixelArtGenerator.buildAppIcon();
                 PixmapIO.writePNG(new FileHandle(iconFile), pm);

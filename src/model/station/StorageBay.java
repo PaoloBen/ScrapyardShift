@@ -17,9 +17,13 @@ public class StorageBay implements Renderable {
     private int wrongItemCount;
     private int x, y;
     private boolean beingHauled = false;
+    private boolean doubleHaulStamped = false;
 
     public boolean isBeingHauled() { return beingHauled; }
     public void setBeingHauled(boolean hauled) { this.beingHauled = hauled; }
+    public boolean isDoubleHaulStamped() { return doubleHaulStamped; }
+    public void applyDoubleHaulStamp() { this.doubleHaulStamped = true; }
+    public void clearDoubleHaulStamp() { this.doubleHaulStamped = false; }
 
     public void setPosition(int newX, int newY) {
         this.x = newX;
@@ -57,6 +61,7 @@ public class StorageBay implements Renderable {
         this.fillLevel = 0;
         this.validHaulUnits = 0;
         this.wrongItemCount = 0;
+        this.doubleHaulStamped = false;
     }
 
     public boolean isFull() {
@@ -82,6 +87,7 @@ public class StorageBay implements Renderable {
         this.fillLevel = 0;
         this.validHaulUnits = 0;
         this.wrongItemCount = 0;
+        this.doubleHaulStamped = false;
     }
 
     public int getX() { return x; }

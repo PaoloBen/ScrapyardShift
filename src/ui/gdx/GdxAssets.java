@@ -132,6 +132,7 @@ public class GdxAssets {
     public Texture customPlayerSheet;
 
     private final Map<String, Texture> itemSprites = new HashMap<>();
+    private final Map<model.item.PowerUpType, Texture> powerUpOutlineMasks = new java.util.EnumMap<>(model.item.PowerUpType.class);
     private final Map<model.station.StationType, Texture> stationSprites = new java.util.EnumMap<>(model.station.StationType.class);
     private final Map<model.item.BinType, Texture[]> baySprites = new java.util.EnumMap<>(model.item.BinType.class);
     // Unified 48x144 (3-row: Front / Side-Right / Back) editable player paper-doll sprites
@@ -160,7 +161,7 @@ public class GdxAssets {
     public TextureRegion[][][] playerSuitBase = new TextureRegion[2][6][];
     public TextureRegion[][][] playerSuitDetail = new TextureRegion[2][6][];
     public TextureRegion[][] playerEyewear = new TextureRegion[4][];
-    public TextureRegion[][] playerHats = new TextureRegion[5][];
+    public TextureRegion[][] playerHats = new TextureRegion[7][];
     public TextureRegion[] playerHatCapWide, playerHatBeanieWide;
 
     public Sound sfxGrab;
@@ -204,6 +205,9 @@ public class GdxAssets {
     public Sound sfxCountdownTick;
     public Sound sfxCountdownGo;
     public Sound sfxRoadPave;
+    public Sound sfxPowerUp;
+    public Sound sfxTimeStop;
+    public Sound sfxIceFreeze;
 
     public final Sound[] bgmStages = new Sound[20];
     private final Map<Sound, AudioBeatAnalyzer> bgmAnalyzers = new HashMap<>();
@@ -862,6 +866,62 @@ public class GdxAssets {
         return pm;
     }
 
+    private Pixmap createMasterCrownPixmap() {
+        // 3-row (Front / Side-Right / Back) golden jeweled Master Crown (32x96 -> auto-padded to 32x120)
+        Pixmap pm = new Pixmap(32, 96, Pixmap.Format.RGBA8888);
+        Color outline = new Color(0.24f, 0.13f, 0.04f, 1f);
+        Color gold    = new Color(0.98f, 0.78f, 0.18f, 1f);
+        Color goldHi  = new Color(1.00f, 0.95f, 0.56f, 1f);
+        Color goldSh  = new Color(0.76f, 0.52f, 0.08f, 1f);
+        Color ruby    = new Color(0.94f, 0.22f, 0.28f, 1f);
+        Color emerald = new Color(0.18f, 0.88f, 0.62f, 1f);
+
+        for (int row = 0; row < 3; row++) {
+            int y0 = row * 32;
+            int x0 = (row == 1) ? 11 : 10;
+            int w  = (row == 1) ? 10 : 12;
+
+            // Outline silhouette
+            pm.setColor(outline);
+            pm.fillRectangle(x0, y0 + 5, w, 5);
+            pm.fillRectangle(x0, y0 + 2, 3, 4);
+            pm.fillRectangle(x0 + w / 2 - 1, y0 + 1, 3, 5);
+            pm.fillRectangle(x0 + w - 3, y0 + 2, 3, 4);
+
+            // Solid gold band & 3 regal spikes
+            pm.setColor(gold);
+            pm.fillRectangle(x0 + 1, y0 + 5, w - 2, 4);
+            pm.fillRectangle(x0 + 1, y0 + 3, 1, 3);
+            pm.fillRectangle(x0 + w / 2, y0 + 2, 1, 4);
+            pm.fillRectangle(x0 + w - 2, y0 + 3, 1, 3);
+
+            // Top glint & bottom shade
+            pm.setColor(goldHi);
+            pm.drawPixel(x0 + 1, y0 + 3);
+            pm.drawPixel(x0 + w / 2, y0 + 2);
+            pm.drawPixel(x0 + w - 2, y0 + 3);
+            pm.fillRectangle(x0 + 1, y0 + 5, w - 2, 1);
+
+            pm.setColor(goldSh);
+            pm.fillRectangle(x0 + 1, y0 + 8, w - 2, 1);
+
+            // Jewels on front & side views
+            if (row == 0) {
+                pm.setColor(ruby);
+                pm.fillRectangle(x0 + 5, y0 + 6, 2, 2);
+                pm.setColor(emerald);
+                pm.drawPixel(x0 + 2, y0 + 6);
+                pm.drawPixel(x0 + 9, y0 + 6);
+            } else if (row == 1) {
+                pm.setColor(ruby);
+                pm.drawPixel(x0 + w - 2, y0 + 6);
+                pm.setColor(emerald);
+                pm.drawPixel(x0 + 4, y0 + 6);
+            }
+        }
+        return pm;
+    }
+
     private Pixmap createBotPixmap() {
         Pixmap pm = new Pixmap(36, 36, Pixmap.Format.RGBA8888);
         pm.setColor(new Color(0.18f, 0.8f, 0.75f, 1f));
@@ -892,6 +952,198 @@ public class GdxAssets {
         registerItem("Used Syringe", "items/used_syringe.png", Color.valueOf("922B21"), Color.RED, PixelArtGenerator.ICON_SYRINGE);
         registerItem("Chem (Leaking!)", "items/chem_leaking.png", Color.valueOf("B03A2E"), Color.GREEN, PixelArtGenerator.ICON_CHEM);
         registerItem("Chem (Sealed)", "items/chem_sealed.png", Color.valueOf("196F3D"), Color.CYAN, PixelArtGenerator.ICON_CHEM);
+
+        for (model.item.PowerUpType pt : model.item.PowerUpType.values()) {
+            final model.item.PowerUpType type = pt;
+            Texture tex = PixelArtGenerator.loadOrCreate(
+                    "items/powerup_" + pt.name().toLowerCase() + ".png",
+                    () -> createPowerUpPixmap(type));
+            itemSprites.put(pt.displayTag, tex);
+            powerUpOutlineMasks.put(pt, createItemGlowOutlineTexture(tex));
+        }
+    }
+
+    private Texture createItemGlowOutlineTexture(Texture srcTex) {
+        if (!srcTex.getTextureData().isPrepared()) {
+            srcTex.getTextureData().prepare();
+        }
+        Pixmap src = srcTex.getTextureData().consumePixmap();
+        int w = src.getWidth();
+        int h = src.getHeight();
+        int pad = 2;
+        int ow = w + pad * 2;
+        int oh = h + pad * 2;
+
+        boolean[][] opaque = new boolean[w][h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                opaque[x][y] = (src.getPixel(x, y) & 0xFF) > 20;
+            }
+        }
+        if (srcTex.getTextureData().disposePixmap()) {
+            src.dispose();
+        }
+
+        Pixmap out = new Pixmap(ow, oh, Pixmap.Format.RGBA8888);
+        out.setBlending(Pixmap.Blending.None);
+        for (int oy = 0; oy < oh; oy++) {
+            for (int ox = 0; ox < ow; ox++) {
+                int sx = ox - pad;
+                int sy = oy - pad;
+                if (sx >= 0 && sx < w && sy >= 0 && sy < h && opaque[sx][sy]) continue;
+
+                float minDist = 99f;
+                for (int dy = -2; dy <= 2; dy++) {
+                    int ny = sy + dy;
+                    if (ny < 0 || ny >= h) continue;
+                    for (int dx = -2; dx <= 2; dx++) {
+                        int nx = sx + dx;
+                        if (nx < 0 || nx >= w || !opaque[nx][ny]) continue;
+                        float d = (float) Math.hypot(dx, dy);
+                        if (d < minDist) minDist = d;
+                    }
+                }
+                if (minDist <= 1.45f) {
+                    out.setColor(1f, 1f, 1f, 1.0f); // Crisp 1px inner rim
+                    out.drawPixel(ox, oy);
+                } else if (minDist <= 2.35f) {
+                    out.setColor(1f, 1f, 1f, 0.38f); // Soft 2px outer glow halo
+                    out.drawPixel(ox, oy);
+                }
+            }
+        }
+        Texture mask = new Texture(out);
+        mask.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        out.dispose();
+        return mask;
+    }
+
+    public Texture getPowerUpOutlineMask(model.item.PowerUpType type) {
+        return (type != null) ? powerUpOutlineMasks.get(type) : null;
+    }
+
+    private Pixmap createPowerUpPixmap(model.item.PowerUpType type) {
+        Pixmap pm = new Pixmap(23, 23, Pixmap.Format.RGBA8888);
+        Color out   = new Color(0.08f, 0.08f, 0.12f, 1f);
+        Color gold  = new Color(1.00f, 0.84f, 0.18f, 1f);
+        Color goldH = new Color(1.00f, 0.96f, 0.62f, 1f);
+        Color goldS = new Color(0.72f, 0.48f, 0.08f, 1f);
+        Color cyan  = new Color(0.24f, 0.90f, 1.00f, 1f);
+        Color white = new Color(0.96f, 0.98f, 1.00f, 1f);
+
+        switch (type) {
+            case COFFEE -> {
+                // Steaming breakroom coffee cup
+                pm.setColor(new Color(0.95f, 0.98f, 1f, 0.8f));
+                pm.drawPixel(8, 2); pm.drawPixel(9, 1); pm.drawPixel(13, 3); pm.drawPixel(14, 2);
+                pm.setColor(out);
+                pm.fillRectangle(15, 9, 4, 7);
+                pm.fillRectangle(5, 6, 11, 13);
+                pm.setColor(new Color(0.92f, 0.94f, 0.96f, 1f));
+                pm.fillRectangle(6, 7, 9, 11);
+                pm.setColor(new Color(0.76f, 0.50f, 0.24f, 1f));
+                pm.fillRectangle(6, 11, 9, 4); // Sleeve
+                pm.setColor(new Color(0.32f, 0.18f, 0.08f, 1f));
+                pm.fillRectangle(6, 7, 9, 2); // Espresso top
+                pm.setColor(new Color(0.86f, 0.88f, 0.92f, 1f));
+                pm.fillRectangle(16, 10, 2, 5);
+                pm.setColor(out); pm.drawPixel(16, 12);
+            }
+            case ENERGY_CAN -> {
+                // Chrono-Can (neon violet & gold lightning bolt)
+                pm.setColor(out);
+                pm.fillRectangle(6, 3, 11, 17);
+                pm.setColor(new Color(0.46f, 0.16f, 0.78f, 1f));
+                pm.fillRectangle(7, 5, 9, 13);
+                pm.setColor(new Color(0.78f, 0.84f, 0.90f, 1f));
+                pm.fillRectangle(7, 4, 9, 2);
+                pm.fillRectangle(7, 18, 9, 1);
+                pm.setColor(gold);
+                pm.fillRectangle(11, 7, 3, 2);
+                pm.fillRectangle(9, 9, 4, 2);
+                pm.fillRectangle(10, 11, 4, 2);
+                pm.fillRectangle(9, 13, 3, 3);
+                pm.setColor(goldH);
+                pm.drawPixel(12, 7); pm.drawPixel(10, 10);
+            }
+            case SUPERCHARGER -> {
+                // High-voltage gold & cyan overdrive battery
+                pm.setColor(out);
+                pm.fillRectangle(9, 2, 5, 3);
+                pm.fillRectangle(5, 5, 13, 15);
+                pm.setColor(gold);
+                pm.fillRectangle(6, 6, 11, 13);
+                pm.setColor(goldS);
+                pm.fillRectangle(6, 16, 11, 3);
+                pm.setColor(cyan);
+                pm.fillRectangle(10, 3, 3, 2);
+                pm.fillRectangle(8, 8, 7, 7);
+                pm.setColor(white);
+                pm.fillRectangle(11, 9, 1, 5);
+                pm.fillRectangle(9, 11, 5, 1);
+            }
+            case GOLDEN_WRENCH -> {
+                // Gleaming Golden Wrench
+                pm.setColor(out);
+                pm.fillRectangle(4, 3, 8, 7);
+                pm.fillRectangle(9, 8, 5, 9);
+                pm.fillRectangle(11, 15, 7, 5);
+                pm.setColor(gold);
+                pm.fillRectangle(5, 4, 6, 5);
+                pm.fillRectangle(10, 9, 3, 7);
+                pm.fillRectangle(12, 16, 5, 3);
+                pm.setColor(0f, 0f, 0f, 0f);
+                pm.setBlending(Pixmap.Blending.None);
+                pm.fillRectangle(5, 4, 3, 3);
+                pm.setBlending(Pixmap.Blending.SourceOver);
+                pm.setColor(goldH);
+                pm.drawPixel(9, 5); pm.drawPixel(11, 10); pm.drawPixel(15, 17);
+            }
+            case CRYO_EXTINGUISHER -> {
+                // Frosty Cryo Tank
+                pm.setColor(out);
+                pm.fillRectangle(8, 2, 7, 4);
+                pm.fillRectangle(6, 6, 11, 14);
+                pm.setColor(new Color(0.14f, 0.66f, 0.92f, 1f));
+                pm.fillRectangle(7, 7, 9, 12);
+                pm.setColor(cyan);
+                pm.fillRectangle(8, 8, 3, 10);
+                pm.setColor(white);
+                pm.fillRectangle(9, 3, 5, 2);
+                pm.fillRectangle(10, 10, 3, 5);
+                pm.fillRectangle(9, 12, 5, 1);
+            }
+            case MEDKIT -> {
+                // Compliance Inspection Medkit
+                pm.setColor(out);
+                pm.fillRectangle(8, 4, 7, 3);
+                pm.fillRectangle(3, 6, 17, 13);
+                pm.setColor(white);
+                pm.fillRectangle(4, 7, 15, 11);
+                pm.setColor(new Color(0.86f, 0.90f, 0.94f, 1f));
+                pm.fillRectangle(4, 15, 15, 3);
+                pm.setColor(new Color(0.92f, 0.22f, 0.24f, 1f));
+                pm.fillRectangle(10, 9, 3, 7);
+                pm.fillRectangle(8, 11, 7, 3);
+            }
+            case GOLDEN_STAMP -> {
+                // Regal 2x Golden Stamp
+                pm.setColor(out);
+                pm.fillRectangle(8, 3, 7, 6);
+                pm.fillRectangle(9, 8, 5, 4);
+                pm.fillRectangle(4, 12, 15, 7);
+                pm.setColor(new Color(0.76f, 0.20f, 0.22f, 1f));
+                pm.fillRectangle(9, 4, 5, 4);
+                pm.setColor(gold);
+                pm.fillRectangle(10, 8, 3, 4);
+                pm.fillRectangle(5, 13, 13, 5);
+                pm.setColor(goldH);
+                pm.fillRectangle(5, 13, 13, 1);
+                pm.setColor(goldS);
+                pm.fillRectangle(5, 17, 13, 1);
+            }
+        }
+        return pm;
     }
 
     private void registerItem(String tag, String path, Color bg, Color border, String[] grid) {
@@ -1166,6 +1418,8 @@ public class GdxAssets {
             final int hi = h;
             playerHats[h] = loadPlayerHeadgearSheet("hats/hat_" + hatNames[h] + ".png", () -> PlayerSpriteGenerator.buildHat(hi));
         }
+        playerHats[5] = null; // "None"
+        playerHats[6] = loadPlayerHeadgearSheet("hats/hat_crown.png", this::createMasterCrownPixmap);
 
         playerHatCapWide    = loadPlayerHeadgearSheet("hats/hat_cap_wide.png",    () -> PlayerSpriteGenerator.buildHatWide(1));
         playerHatBeanieWide = loadPlayerHeadgearSheet("hats/hat_beanie_wide.png", () -> PlayerSpriteGenerator.buildHatWide(2));
@@ -1173,7 +1427,10 @@ public class GdxAssets {
 
     private void buildAudioWithOggOverride() {
         FileHandle audioDir = Gdx.files.local("src/assets/audio");
-        if (!audioDir.exists()) audioDir.mkdirs();
+        FileHandle distAudioDir = Gdx.files.local("assets/audio");
+        if (!audioDir.exists() && !distAudioDir.exists()) {
+            (Gdx.files.local("src").exists() ? audioDir : distAudioDir).mkdirs();
+        }
 
         sfxGrab           = loadCustomOrGenerate("sfx_grab",      () -> generateToneSound(520, 680, 0.08f));
         sfxThrow          = loadCustomOrGenerate("sfx_throw",     () -> generateToneSound(700, 280, 0.14f));
@@ -1216,6 +1473,9 @@ public class GdxAssets {
         sfxCountdownTick   = loadCustomOrGenerate("sfx_countdown_tick",   this::generateCountdownTickSound);
         sfxCountdownGo     = loadCustomOrGenerate("sfx_countdown_go",     this::generateCountdownGoSound);
         sfxRoadPave        = loadCustomOrGenerate("sfx_road_pave",        this::generateRoadPaveSound);
+        sfxPowerUp         = loadCustomOrGenerate("sfx_powerup",          () -> generateJingle(new int[]{523, 659, 784, 1046}, 0.065f));
+        sfxTimeStop        = loadCustomOrGenerate("sfx_time_stop",        this::generateTimeStopSound);
+        sfxIceFreeze       = loadCustomOrGenerate("sfx_ice_freeze",       this::generateIceFreezeSound);
 
         // Dedicated Upbeat Arcade Menu & World Map BGM (bgm_menu.ogg)
         bgmMenu = loadCustomOrGenerate("bgm_menu", () -> generateStageTrack(
@@ -1810,6 +2070,57 @@ public class GdxAssets {
         return loadSoundFromPcm(pcm, sampleRate);
     }
 
+    private Sound generateIceFreezeSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 0.58f);
+        byte[] pcm = new byte[numSamples * 2];
+        double lp = 0.0;
+        double[] chimes = { 1318.51, 1760.00, 2093.00, 2637.02 };
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            double noise = Math.random() * 2.0 - 1.0;
+            lp = lp * 0.55 + noise * 0.45;
+            double frostHiss = (noise - lp) * 14500.0 * Math.min(1.0, p * 18.0) * Math.pow(1.0 - p, 1.35);
+            double crystal = 0.0;
+            for (int c = 0; c < chimes.length; c++) {
+                double delay = c * 0.045;
+                if (t >= delay) {
+                    double ct = t - delay;
+                    double env = Math.min(1.0, ct * 60.0) * Math.exp(-ct * 6.5);
+                    crystal += Math.sin(2.0 * Math.PI * chimes[c] * ct) * 4200.0 * env;
+                }
+            }
+            double crack = (p > 0.08 && p < 0.28 && Math.random() > 0.88) ? (noise * 12000.0) : 0.0;
+            short val = (short) Math.max(-32000, Math.min(32000, frostHiss + crystal + crack));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
+    private Sound generateTimeStopSound() throws Exception {
+        int sampleRate = 22050;
+        int numSamples = (int) (sampleRate * 1.15f);
+        byte[] pcm = new byte[numSamples * 2];
+        double phase = 0.0;
+        for (int i = 0; i < numSamples; i++) {
+            double p = (double) i / numSamples;
+            double t = (double) i / sampleRate;
+            // Iconic descending time-warp bass drop + slowing clock-gear ticks
+            double freq = 260.0 * Math.pow(0.14, Math.pow(p, 0.72));
+            phase += 2.0 * Math.PI * freq / sampleRate;
+            double sub = Math.tanh(Math.sin(phase) * 3.2) * 16500.0 * Math.pow(1.0 - p, 0.65);
+            double shimmer = Math.sin(2.0 * Math.PI * (880.0 - 720.0 * p) * t) * 4800.0 * Math.exp(-p * 3.2);
+            double tickPhase = (t * (14.0 - 11.0 * p)) % 1.0;
+            double clockTick = (tickPhase < 0.045) ? (Math.sin(2.0 * Math.PI * 1600.0 * t) * 9000.0 * (1.0 - p)) : 0.0;
+            short val = (short) Math.max(-32000, Math.min(32000, sub + shimmer + clockTick));
+            pcm[i * 2] = (byte) (val & 0xff);
+            pcm[i * 2 + 1] = (byte) ((val >> 8) & 0xff);
+        }
+        return loadSoundFromPcm(pcm, sampleRate);
+    }
+
     private Sound generateRoadPaveSound() throws Exception {
         int sampleRate = 22050;
         int numSamples = (int) (sampleRate * 0.075f);
@@ -2013,6 +2324,7 @@ public class GdxAssets {
         }
         if (customPlayerSheet != null) customPlayerSheet.dispose();
         itemSprites.values().forEach(Texture::dispose);
+        powerUpOutlineMasks.values().forEach(Texture::dispose);
         stationSprites.values().forEach(Texture::dispose);
         for (Texture[] arr : baySprites.values()) {
             for (Texture t : arr) t.dispose();

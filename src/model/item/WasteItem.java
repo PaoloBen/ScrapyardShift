@@ -389,6 +389,8 @@ public abstract class WasteItem implements Movable, Processable, Renderable {
 
     public boolean isPersonallyProcessed() { return personallyProcessed; }
     public void markPersonallyProcessed() { this.personallyProcessed = true; }
+    public boolean isPowerUp() { return false; }
+    public PowerUpType getPowerUpType() { return null; }
 
     @Override
     public String toString() {

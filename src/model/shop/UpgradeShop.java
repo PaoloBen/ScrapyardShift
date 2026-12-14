@@ -1,6 +1,7 @@
 package model.shop;
 
 import model.bot.CleanerBot;
+import model.item.PowerUpType;
 import model.player.Player;
 import model.station.StorageBay;
 
@@ -19,6 +20,10 @@ public class UpgradeShop {
     private int purchasedBootsLevel = 0;
     private int purchasedStationLevel = 0;
     private int purchasedHopperLevel = 0;
+
+    // 3-slot Pre-Shift Power-Up Loadout (tossed onto the floor together when your next shift starts)
+    public static final int MAX_LOADOUT_POWERUPS = 3;
+    private final java.util.List<PowerUpType> queuedLoadoutPowerUps = new java.util.ArrayList<>();
 
     // $10,000 to unlock Lv.1 Robot, scaling up to Lv.10
     public int getBotCost() {
@@ -108,6 +113,58 @@ public class UpgradeShop {
         this.purchasedBotLevel = Math.max(0, Math.min(MAX_LEVEL, botLvl));
     }
 
+    public boolean buyLoadoutPowerUp(Player player, PowerUpType type) {
+        if (type == null || queuedLoadoutPowerUps.size() >= MAX_LOADOUT_POWERUPS) return false;
+        if (player.spendCredits(type.shopCost)) {
+            queuedLoadoutPowerUps.add(type);
+            return true;
+        }
+        return false;
+    }
+
+    public PowerUpType refundLoadoutPowerUpAt(Player player, int index) {
+        if (index < 0 || index >= queuedLoadoutPowerUps.size()) return null;
+        PowerUpType removed = queuedLoadoutPowerUps.remove(index);
+        player.addCredits(removed.shopCost);
+        return removed;
+    }
+
+    public java.util.List<PowerUpType> getQueuedLoadoutPowerUps() {
+        return java.util.Collections.unmodifiableList(queuedLoadoutPowerUps);
+    }
+
+    public int getQueuedLoadoutCount() {
+        return queuedLoadoutPowerUps.size();
+    }
+
+    public int getQueuedLoadoutCount(PowerUpType type) {
+        int count = 0;
+        for (PowerUpType p : queuedLoadoutPowerUps) {
+            if (p == type) count++;
+        }
+        return count;
+    }
+
+    public boolean isLoadoutFull() {
+        return queuedLoadoutPowerUps.size() >= MAX_LOADOUT_POWERUPS;
+    }
+
+    public void setQueuedLoadoutPowerUps(java.util.List<PowerUpType> items) {
+        queuedLoadoutPowerUps.clear();
+        if (items == null) return;
+        for (PowerUpType p : items) {
+            if (p != null && queuedLoadoutPowerUps.size() < MAX_LOADOUT_POWERUPS) {
+                queuedLoadoutPowerUps.add(p);
+            }
+        }
+    }
+
+    public java.util.List<PowerUpType> consumeQueuedLoadoutPowerUps() {
+        java.util.List<PowerUpType> out = new java.util.ArrayList<>(queuedLoadoutPowerUps);
+        queuedLoadoutPowerUps.clear();
+        return out;
+    }
+
     public void resetAll(Player player, Collection<StorageBay> bays) {
         this.bootsLevel = 0;
         this.stationLevel = 0;
@@ -116,6 +173,7 @@ public class UpgradeShop {
         this.purchasedBootsLevel = 0;
         this.purchasedStationLevel = 0;
         this.purchasedHopperLevel = 0;
+        this.queuedLoadoutPowerUps.clear();
         player.setSpeedMultiplier(1.0);
         for (StorageBay bay : bays) {
             bay.resetCapacity();

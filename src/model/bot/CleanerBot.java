@@ -40,6 +40,8 @@ public class CleanerBot implements Movable {
     private double escapeAngle = 0;
     private int escapeTicks = 0;
     private int actionCooldown = 0; // 30 ticks (0.5s at 60 FPS) between grabs and placements
+    private int overdriveTicks = 0;
+    private static final int OVERDRIVE_MAX_TICKS = 25 * 60;
 
     public enum BotPriority {
         BALANCED("BALANCED"),
@@ -120,13 +122,25 @@ public class CleanerBot implements Movable {
                               List<WorkStation> stations, Map<BinType, StorageBay> bays,
                               boolean horizontalBelt, int forkliftX, int forkliftY,
                               CollisionSensor sensor) {
+        return updateAI(floorItems, beltItems, stations, bays, horizontalBelt, forkliftX, forkliftY, sensor, 1.0, true);
+    }
+
+    public WasteItem updateAI(List<WasteItem> floorItems, List<WasteItem> beltItems,
+                              List<WorkStation> stations, Map<BinType, StorageBay> bays,
+                              boolean horizontalBelt, int forkliftX, int forkliftY,
+                              CollisionSensor sensor, double timeScale, boolean advanceTimers) {
         if (level <= 0) return null;
-        // Lv.1 starts super slow (0.73 px/tick) and scales up to 3.25 px/tick at Lv.10
-        double speed = 0.45 + (level * 0.28);
-        this.animTick += 0.08 + (level * 0.025);
+        if (advanceTimers && overdriveTicks > 0) {
+            overdriveTicks--;
+        }
+        boolean overcharged = overdriveTicks > 0;
+        int interactionCd = overcharged ? 2 : 30;
+        // Lv.1 starts super slow (0.73 px/tick) and scales up to 3.25 px/tick at Lv.10 (2x while Supercharged!)
+        double speed = (0.45 + (level * 0.28)) * (overcharged ? 2.0 : 1.0) * timeScale;
+        this.animTick += (0.08 + (level * 0.025)) * (overcharged ? 1.85 : 1.0) * timeScale;
         this.moving = false;
 
-        if (actionCooldown > 0) {
+        if (advanceTimers && actionCooldown > 0) {
             actionCooldown--;
         }
 
@@ -149,7 +163,7 @@ public class CleanerBot implements Movable {
                     if ((arrived || Math.hypot(sx - x, sy - y) <= 92) && actionCooldown <= 0) {
                         targetStation.placeItem(heldItem);
                         heldItem = null;
-                        actionCooldown = 30; // 0.5s cooldown after placing
+                        actionCooldown = interactionCd;
                     } else if (heldItem != null) {
                         syncHeldPosition();
                     }
@@ -168,7 +182,7 @@ public class CleanerBot implements Movable {
                 heldItem.clearSpawnDrop();
                 floorItems.add(heldItem);
                 heldItem = null;
-                actionCooldown = 15;
+                actionCooldown = overcharged ? 2 : 15;
                 return null;
             }
 
@@ -179,7 +193,7 @@ public class CleanerBot implements Movable {
             if ((arrived || Math.hypot(bx - x, by - y) <= 94) && actionCooldown <= 0) {
                 WasteItem delivered = heldItem;
                 heldItem = null;
-                actionCooldown = 30; // 0.5s cooldown after sorting into a bin
+                actionCooldown = interactionCd;
                 return delivered;
             }
             syncHeldPosition();
@@ -222,7 +236,7 @@ public class CleanerBot implements Movable {
                     if (this.heldItem != null) {
                         this.heldItem.clearSpawnDrop();
                         syncHeldPosition();
-                        actionCooldown = 30;
+                        actionCooldown = interactionCd;
                     }
                 }
                 return null;
@@ -238,6 +252,7 @@ public class CleanerBot implements Movable {
         for (int pass = 0; pass < 2; pass++) {
             List<WasteItem> pool = (pass == 0) ? floorItems : beltItems;
             for (WasteItem item : pool) {
+                if (item.isPowerUp()) continue;
                 if (pass == 0 && item.isAirborne()) continue;
                 if (pass == 1 && item.getSpawnDropTimer() > 0) continue;
 
@@ -289,7 +304,7 @@ public class CleanerBot implements Movable {
                 this.heldItem = closestTrash;
                 this.heldItem.clearSpawnDrop();
                 syncHeldPosition();
-                actionCooldown = 30;
+                actionCooldown = interactionCd;
             }
             return null;
         }
@@ -600,6 +615,24 @@ public class CleanerBot implements Movable {
         }
     }
 
+    public void activateOverdrive(int ticks) {
+        this.overdriveTicks = Math.max(this.overdriveTicks, ticks);
+        this.stuckTicks = 0;
+        this.escapeTicks = 0;
+        this.actionCooldown = 0;
+    }
+
+    public void addOverdrive(int extraTicks) {
+        this.overdriveTicks += Math.max(0, extraTicks);
+        this.stuckTicks = 0;
+        this.escapeTicks = 0;
+        this.actionCooldown = 0;
+    }
+
+    public boolean isOvercharged() { return overdriveTicks > 0; }
+    public int getOverdriveTicks() { return overdriveTicks; }
+    public float getOverdriveRatio() { return Math.min(1f, overdriveTicks / (float) OVERDRIVE_MAX_TICKS); }
+
     public void reset() {
         this.x = homeX;
         this.y = homeY;
@@ -608,6 +641,7 @@ public class CleanerBot implements Movable {
         this.stuckTicks = 0;
         this.escapeTicks = 0;
         this.actionCooldown = 0;
+        this.overdriveTicks = 0;
     }
 
     public int getLevel() { return level; }

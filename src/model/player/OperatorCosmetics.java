@@ -7,8 +7,9 @@ public class OperatorCosmetics {
     public static final String[] BODY_TYPES = { "Male", "Female" };
 
     public static final String[] HAT_STYLES = {
-            "Hardhat", "Cap", "Beanie", "Bucket Hat", "Bandana", "None"
+            "Hardhat", "Cap", "Beanie", "Bucket Hat", "Bandana", "None", "Master Crown"
     };
+    public static final int CROWN_HAT_INDEX = 6;
 
     public static final Color[] HARDHAT_COLORS = {
             new Color(241, 196, 15), // Classic Safety Yellow
@@ -125,7 +126,11 @@ public class OperatorCosmetics {
     private boolean andrewHairOverride = false;
 
     public void cycleBodyType()    { bodyTypeIndex = (bodyTypeIndex + 1) % BODY_TYPES.length; }
-    public void cycleHatStyle()    { hatStyleIndex = (hatStyleIndex + 1) % HAT_STYLES.length; }
+    public void cycleHatStyle()    { cycleHatStyle(false); }
+    public void cycleHatStyle(boolean crownUnlocked) {
+        int limit = crownUnlocked ? HAT_STYLES.length : CROWN_HAT_INDEX;
+        hatStyleIndex = (hatStyleIndex + 1) % limit;
+    }
     public void cycleHardhat()     { customHardhatColor = null; hardhatIndex = (hardhatIndex + 1) % HARDHAT_COLORS.length; }
     public void cycleHairStyle()   { hairStyleIndex = (hairStyleIndex + 1) % HAIR_STYLES.length; }
     public void cycleHairColor()   { customHairColor = null; hairColorIndex = (hairColorIndex + 1) % HAIR_COLORS.length; }
@@ -138,9 +143,13 @@ public class OperatorCosmetics {
     public void cycleVisor()       { visorIndex = (visorIndex + 1) % VISOR_STYLES.length; }
 
     public void randomize() {
+        randomize(false);
+    }
+
+    public void randomize(boolean crownUnlocked) {
         Random r = new Random();
         bodyTypeIndex    = r.nextInt(BODY_TYPES.length);
-        hatStyleIndex    = r.nextInt(HAT_STYLES.length);
+        hatStyleIndex    = r.nextInt(crownUnlocked ? HAT_STYLES.length : CROWN_HAT_INDEX);
         hardhatIndex     = r.nextInt(HARDHAT_COLORS.length);
         hairStyleIndex   = r.nextInt(HAIR_STYLES.length);
         hairColorIndex   = r.nextInt(HAIR_COLORS.length);
